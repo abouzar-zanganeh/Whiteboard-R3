@@ -89,19 +89,25 @@ export function useTimerManager() {
     };
   }, []);
 
-  // 2. Persist to storage whenever timers or stopwatch change
+  // 2. Persist to storage whenever timers or stopwatch change (debounced to avoid excessive writes during tick animation)
   useEffect(() => {
     if (!isInitialized) return;
-    set(STORAGE_TIMERS_KEY, timers).catch(err => {
-      console.warn('Failed to persist timers:', err);
-    });
+    const timeout = setTimeout(() => {
+      set(STORAGE_TIMERS_KEY, timers).catch(err => {
+        console.warn('Failed to persist timers:', err);
+      });
+    }, 1000);
+    return () => clearTimeout(timeout);
   }, [timers, isInitialized]);
 
   useEffect(() => {
     if (!isInitialized) return;
-    set(STORAGE_STOPWATCH_KEY, stopwatch).catch(err => {
-      console.warn('Failed to persist stopwatch:', err);
-    });
+    const timeout = setTimeout(() => {
+      set(STORAGE_STOPWATCH_KEY, stopwatch).catch(err => {
+        console.warn('Failed to persist stopwatch:', err);
+      });
+    }, 1000);
+    return () => clearTimeout(timeout);
   }, [stopwatch, isInitialized]);
 
   // 3. Central Tick Loop (Drift-Compensated via Date.now())

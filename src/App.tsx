@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Whiteboard from './components/Whiteboard';
 import { LoadingProgress } from './components/LoadingProgress';
 import { get, set, del } from 'idb-keyval';
@@ -59,9 +59,13 @@ export default function App() {
   const tabRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const tabsRef = useRef<Tab[]>(tabs);
+  tabsRef.current = tabs;
+
   // Open or switch to singleton Timer & Stopwatch tab
-  const handleOpenTimer = async () => {
-    const existingTimerTab = tabs.find(t => t.isTimer);
+  const handleOpenTimer = useCallback(async () => {
+    const currentTabs = tabsRef.current;
+    const existingTimerTab = currentTabs.find(t => t.isTimer);
     if (existingTimerTab) {
       switchToTab(existingTimerTab.id);
       return;
@@ -74,11 +78,11 @@ export default function App() {
       isTimer: true,
     };
 
-    const updated = [...tabs, newTimerTab];
+    const updated = [...currentTabs, newTimerTab];
     setTabs(updated);
     await set('wb-tabs', updated);
     switchToTab(timerTabId);
-  };
+  }, []);
 
   useEffect(() => {
     // Migration: load legacy localStorage if any
@@ -209,7 +213,7 @@ export default function App() {
       window.removeEventListener('wb-open-video', handleOpenVideo);
       window.removeEventListener('wb-open-timer', handleOpenTimerEvent);
     };
-  }, [tabs]);
+  }, [handleOpenTimer]);
 
   useEffect(() => {
     if (!activeTabId) return;
@@ -543,7 +547,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [tabs]);
+  }, [handleOpenTimer]);
 
   if (!isLoaded || !activeTabId) return null;
 
@@ -771,7 +775,7 @@ export default function App() {
           className="flex items-center px-3 shrink-0 bg-[#F7F7F5] dark:bg-[#1C1C1E]"
         />
       </div>
-      <div className="flex-1 relative">
+      <div className="flex-1 relative min-h-0 overflow-hidden">
         <LoadingProgress
           id="app-boot-loading-indicator"
           loading={!isLoaded || !activeTabId || loadingTab}

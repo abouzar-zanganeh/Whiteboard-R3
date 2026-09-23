@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 interface TimerTabProps {
+  key?: React.Key;
   timerManager: TimerManagerHook;
   isDark?: boolean;
 }
@@ -65,6 +66,7 @@ function TimerCard({
   onSetDuration,
   onAdjustDuration,
 }: {
+  key?: React.Key;
   timer: CountdownTimer;
   canDelete: boolean;
   onStart: () => void;
