@@ -1,0 +1,8 @@
+{
+  "name": "Whiteboard-R3",
+  "description": "Imported from GitHub: abouzar-zanganeh/Whiteboard-by-ai-studio-google",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

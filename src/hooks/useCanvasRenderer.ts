@@ -1,0 +1,361 @@
+import { useEffect, useCallback, MutableRefObject, useRef } from 'react';
+import { Stroke, TextStroke, Bounds, MindMapAnimNode } from '../types';
+import { getBounds } from '../utils/geometry';
+import { renderShape, drawSelectionBox } from '../utils/renderer';
+import {
+  layoutMindMapTree,
+  renderMindMapConnections,
+  getAllMindMapSubtreeIds,
+  getMindMapNodeBox,
+  isMindMapNodeHidden,
+} from '../utils/mindmap';
+
+export interface UseCanvasRendererOptions {
+  canvasRef: MutableRefObject<HTMLCanvasElement | null>;
+  pdfLayerRef?: MutableRefObject<HTMLDivElement | null>;
+  pdfAudioLayerRef?: MutableRefObject<HTMLDivElement | null>;
+  videoLayerRef?: MutableRefObject<HTMLDivElement | null>;
+  strokesRef: MutableRefObject<Stroke[]>;
+  viewport: { w: number; h: number };
+  panXRef: MutableRefObject<number>;
+  panYRef: MutableRefObject<number>;
+  scaleRef: MutableRefObject<number>;
+  resolvedDarkRef: MutableRefObject<boolean>;
+  flashingIdx: number | null;
+  flashOn: boolean;
+  selectedIndicesRef: MutableRefObject<number[]>;
+  isDraggingSelectionRef: MutableRefObject<boolean>;
+  springItemsRef: MutableRefObject<{ id: string; settled: boolean }[]>;
+  collapseAnimNodesRef?: MutableRefObject<Map<string, MindMapAnimNode>>;
+  floatingMindMapNodeIdRef?: MutableRefObject<string | null>;
+  isMindMapPresentingRef?: MutableRefObject<boolean>;
+  mmDropTargetIdRef: MutableRefObject<string | null>;
+  activeDrawingRef: MutableRefObject<Stroke | null>;
+  marqueeBoundsRef: MutableRefObject<Bounds | null>;
+  zoomMarqueeBoundsRef?: MutableRefObject<Bounds | null>;
+  repositionTextarea: () => void;
+  resolvedDark: boolean;
+  isPdf?: boolean;
+  isVideo?: boolean;
+}
+
+export function useCanvasRenderer({
+  canvasRef,
+  pdfLayerRef,
+  pdfAudioLayerRef,
+  videoLayerRef,
+  strokesRef,
+  viewport,
+  panXRef,
+  panYRef,
+  scaleRef,
+  resolvedDarkRef,
+  flashingIdx,
+  flashOn,
+  selectedIndicesRef,
+  isDraggingSelectionRef,
+  springItemsRef,
+  collapseAnimNodesRef,
+  floatingMindMapNodeIdRef,
+  isMindMapPresentingRef,
+  mmDropTargetIdRef,
+  activeDrawingRef,
+  marqueeBoundsRef,
+  zoomMarqueeBoundsRef,
+  repositionTextarea,
+  resolvedDark,
+  isPdf,
+  isVideo,
+}: UseCanvasRendererOptions) {
+  const repositionTextareaRef = useRef(repositionTextarea);
+  repositionTextareaRef.current = repositionTextarea;
+  const floatingAnimRafRef = useRef<number | null>(null);
+
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    // Sync PDF page layer and interactive audio hotspot layer transforms synchronously to prevent dragging/scrolling lag
+    if (isPdf) {
+      const transformStr = `translate(${panXRef.current}px, ${panYRef.current}px) scale(${scaleRef.current})`;
+      if (pdfLayerRef?.current) {
+        pdfLayerRef.current.style.transform = transformStr;
+      }
+      if (pdfAudioLayerRef?.current) {
+        pdfAudioLayerRef.current.style.transform = transformStr;
+      }
+    }
+
+    // Sync Video layer transform synchronously to match canvas viewport
+    if (isVideo && videoLayerRef?.current) {
+      videoLayerRef.current.style.transform = `translate(${panXRef.current}px, ${panYRef.current}px) scale(${scaleRef.current})`;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Recalculate mindmap layouts
+    const draggedNodeIds = new Set<string>();
+    if (isDraggingSelectionRef.current && selectedIndicesRef.current.length > 0) {
+      selectedIndicesRef.current.forEach(idx => {
+        const s = strokesRef.current[idx];
+        if (s && s.type === 'text' && (s as TextStroke).isMindMap && (s as TextStroke).id) {
+          const subIds = getAllMindMapSubtreeIds((s as TextStroke).id!, strokesRef.current);
+          subIds.forEach(id => draggedNodeIds.add(id));
+        }
+      });
+    }
+
+    if (springItemsRef.current.length > 0) {
+      springItemsRef.current.forEach(item => {
+        if (!item.settled) {
+          draggedNodeIds.add(item.id);
+        }
+      });
+    }
+
+    if (collapseAnimNodesRef?.current && collapseAnimNodesRef.current.size > 0) {
+      collapseAnimNodesRef.current.forEach((_, id) => {
+        draggedNodeIds.add(id);
+      });
+    }
+
+    strokesRef.current.forEach(s => {
+      if (s.type === 'text' && s.isMindMap && s.isRoot && s.id) {
+        layoutMindMapTree(s.id, strokesRef.current, ctx, draggedNodeIds);
+      }
+    });
+
+    ctx.clearRect(0, 0, viewport.w, viewport.h);
+
+    // Background fill matching theme colors (only if NOT PDF layer and NOT Video layer)
+    if (!isPdf && !isVideo) {
+      ctx.fillStyle = resolvedDarkRef.current ? '#1C1C1E' : '#F7F7F5';
+      ctx.fillRect(0, 0, viewport.w, viewport.h);
+    }
+
+    ctx.save();
+    ctx.translate(panXRef.current, panYRef.current);
+    ctx.scale(scaleRef.current, scaleRef.current);
+
+    // Render mindmap curved connecting lines with animated branch positions & opacities
+    renderMindMapConnections(ctx, strokesRef.current, !resolvedDarkRef.current, collapseAnimNodesRef?.current);
+
+    const mindMapMap = new Map<string, TextStroke>();
+    strokesRef.current.forEach(s => {
+      if (s.type === 'text' && s.id && (s as TextStroke).isMindMap) {
+        mindMapMap.set(s.id, s as TextStroke);
+      }
+    });
+
+    // Compute visible viewport bounds in world coordinates for viewport culling
+    const vpMargin = 100 / scaleRef.current;
+    const vpMinX = -panXRef.current / scaleRef.current - vpMargin;
+    const vpMinY = -panYRef.current / scaleRef.current - vpMargin;
+    const vpMaxX = (viewport.w - panXRef.current) / scaleRef.current + vpMargin;
+    const vpMaxY = (viewport.h - panYRef.current) / scaleRef.current + vpMargin;
+
+    // Render strokes with viewport culling and animation transforms
+    strokesRef.current.forEach((s, idx) => {
+      if (s._editing) return;
+
+      const animNode = collapseAnimNodesRef?.current?.get((s as TextStroke).id || '');
+      const isHidden = isMindMapNodeHidden(s, strokesRef.current, mindMapMap);
+
+      // If hidden and not currently playing an animation, skip rendering
+      if (isHidden && !animNode) return;
+      if (animNode && animNode.isCollapsing && animNode.opacity <= 0.001) return;
+
+      // Viewport culling check: skip elements completely outside the visible view
+      if (!selectedIndicesRef.current.includes(idx) && !(s.type === 'text' && (s as TextStroke).isMindMap)) {
+        const b = getBounds(s, ctx);
+        if (b && (b.x + b.w < vpMinX || b.x > vpMaxX || b.y + b.h < vpMinY || b.y > vpMaxY)) {
+          return;
+        }
+      }
+
+      let strokeToRender = s;
+      if (idx === flashingIdx && flashOn) {
+        strokeToRender = {
+          ...s,
+          color: '#3b82f6', // Vivid selection blue
+          size: s.type === 'text' ? s.size : s.size + 4, // Thicker to highlight lines of non-text elements
+        };
+      }
+
+      const isFloating =
+        !animNode &&
+        isMindMapPresentingRef?.current &&
+        floatingMindMapNodeIdRef?.current &&
+        s.type === 'text' &&
+        (s as TextStroke).id === floatingMindMapNodeIdRef.current;
+
+      if (animNode) {
+        ctx.save();
+        const box = getMindMapNodeBox(s as TextStroke, ctx);
+        const cx = animNode.currentX + box.w / 2;
+        const cy = animNode.currentY + box.h / 2;
+        ctx.translate(cx, cy);
+        ctx.scale(animNode.scale, animNode.scale);
+        ctx.translate(-cx, -cy);
+        ctx.globalAlpha *= animNode.opacity;
+
+        renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
+          redraw();
+        });
+
+        if (selectedIndicesRef.current.includes(idx) && !animNode.isCollapsing) {
+          const isDragging = isDraggingSelectionRef.current;
+          if (!(isDragging && s.groupId)) {
+            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+          }
+        }
+        ctx.restore();
+      } else if (isFloating) {
+        // Floating / levitation animation effect on the active presentation node
+        const floatY = Math.sin(Date.now() / 320) * 4.5;
+        ctx.save();
+        ctx.translate(0, floatY);
+
+        renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
+          redraw();
+        });
+
+        if (selectedIndicesRef.current.includes(idx)) {
+          const isDragging = isDraggingSelectionRef.current;
+          if (!(isDragging && s.groupId)) {
+            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+          }
+        }
+        ctx.restore();
+      } else {
+        renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
+          redraw();
+        });
+        if (selectedIndicesRef.current.includes(idx)) {
+          const isDragging = isDraggingSelectionRef.current;
+          if (!(isDragging && s.groupId)) {
+            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+          }
+        }
+      }
+    });
+
+    // Draw Mind Map drop target indicator during drag reparenting
+    if (mmDropTargetIdRef.current) {
+      const targetStroke = strokesRef.current.find(
+        s => s.type === 'text' && (s as TextStroke).id === mmDropTargetIdRef.current && !isMindMapNodeHidden(s, strokesRef.current)
+      ) as TextStroke | undefined;
+      if (targetStroke) {
+        const box = getMindMapNodeBox(targetStroke, ctx);
+        ctx.save();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.shadowColor = 'rgba(34, 197, 94, 0.5)';
+        ctx.shadowBlur = 10;
+        const r = targetStroke.isRoot ? 12 : 8;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(box.x - 4, box.y - 4, box.w + 8, box.h + 8, r + 2);
+        } else {
+          ctx.rect(box.x - 4, box.y - 4, box.w + 8, box.h + 8);
+        }
+        ctx.stroke();
+
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillStyle = '#22c55e';
+        ctx.textAlign = 'center';
+        ctx.fillText('Drop to connect as child', box.x + box.w / 2, box.y - 10);
+        ctx.restore();
+      }
+    }
+
+    // Render active drawing stroke
+    if (activeDrawingRef.current) {
+      renderShape(ctx, activeDrawingRef.current, resolvedDarkRef.current);
+    }
+
+    // Draw marquee selection box if active
+    if (marqueeBoundsRef.current) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.4)';
+      ctx.lineWidth = 1.5 / scaleRef.current;
+      ctx.setLineDash([4 / scaleRef.current, 4 / scaleRef.current]);
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.08)';
+      const mb = marqueeBoundsRef.current;
+      ctx.beginPath();
+      ctx.rect(mb.x, mb.y, mb.w, mb.h);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (zoomMarqueeBoundsRef && zoomMarqueeBoundsRef.current) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.8)';
+      ctx.lineWidth = 2 / scaleRef.current;
+      ctx.setLineDash([4 / scaleRef.current, 4 / scaleRef.current]);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.1)';
+      const zb = zoomMarqueeBoundsRef.current;
+      ctx.beginPath();
+      ctx.rect(zb.x, zb.y, zb.w, zb.h);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+    repositionTextareaRef.current?.();
+  }, [
+    canvasRef,
+    strokesRef,
+    viewport,
+    panXRef,
+    panYRef,
+    scaleRef,
+    resolvedDarkRef,
+    flashingIdx,
+    flashOn,
+    selectedIndicesRef,
+    isDraggingSelectionRef,
+    springItemsRef,
+    collapseAnimNodesRef,
+    mmDropTargetIdRef,
+    activeDrawingRef,
+    marqueeBoundsRef,
+  ]);
+
+  // Initial canvas redraw on mount
+  useEffect(() => {
+    redraw();
+  }, [redraw]);
+
+  // Redraw when viewport, resolvedDark, flashingIdx, or flashOn change
+  useEffect(() => {
+    redraw();
+  }, [viewport, resolvedDark, flashingIdx, flashOn, redraw]);
+
+  // Continuous animation loop for active mind map presentation floating effect
+  useEffect(() => {
+    let animId: number | null = null;
+    const loop = () => {
+      if (isMindMapPresentingRef?.current && floatingMindMapNodeIdRef?.current) {
+        redraw();
+        animId = requestAnimationFrame(loop);
+      }
+    };
+
+    if (isMindMapPresentingRef?.current && floatingMindMapNodeIdRef?.current) {
+      animId = requestAnimationFrame(loop);
+    }
+
+    return () => {
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+      }
+    };
+  }, [isMindMapPresentingRef?.current, floatingMindMapNodeIdRef?.current, redraw]);
+
+  return { redraw };
+}

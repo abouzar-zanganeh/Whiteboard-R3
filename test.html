@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <textarea id="ta" style="width: 120px; white-space: pre; overflow: hidden;">Hello</textarea>
+  <script>
+    const ta = document.getElementById('ta');
+    console.log(ta.scrollWidth);
+    ta.value = "Hello World! This is a very long string!";
+    console.log(ta.scrollWidth);
+    ta.style.width = '0px';
+    console.log(ta.scrollWidth);
+  </script>
+</body>
+</html>

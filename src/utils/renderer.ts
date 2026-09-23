@@ -1,0 +1,357 @@
+import { Stroke, TableStroke, ImageStroke } from '../types';
+import { getBounds, getTableLayout } from './geometry';
+import { renderMindMapNodeBox } from './mindmap';
+import { getEffectiveTextColor, getEffectiveCharColor, getEffectiveStrokeColor } from './textColor';
+
+export const imageCache = new Map<string, HTMLImageElement>();
+
+export function getImageFromCache(src: string, onLoaded?: () => void): HTMLImageElement | null {
+  if (!src) return null;
+  const cached = imageCache.get(src);
+  if (cached) {
+    if (cached.complete && cached.naturalWidth > 0) {
+      return cached;
+    }
+    if (onLoaded && !cached.complete) {
+      cached.addEventListener('load', () => onLoaded(), { once: true });
+    }
+    return cached.complete ? cached : null;
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  if (onLoaded) {
+    img.addEventListener('load', () => onLoaded(), { once: true });
+  }
+  img.src = src;
+  imageCache.set(src, img);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+export function renderImage(
+  ctx: CanvasRenderingContext2D,
+  s: ImageStroke,
+  onLoaded?: () => void
+): void {
+  const img = getImageFromCache(s.src, onLoaded);
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.save();
+    try {
+      ctx.drawImage(img, s.x, s.y, s.w, s.h);
+    } catch {
+      // Ignore if image draw temporarily fails
+    }
+    ctx.restore();
+  } else {
+    // Subtle placeholder skeleton while loading
+    ctx.save();
+    ctx.strokeStyle = 'rgba(156, 163, 175, 0.4)';
+    ctx.fillStyle = 'rgba(156, 163, 175, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(s.x, s.y, s.w, s.h);
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+    ctx.restore();
+  }
+}
+
+export function renderTable(ctx: CanvasRenderingContext2D, s: TableStroke, isDark: boolean = false): void {
+  const layout = getTableLayout(s, ctx);
+  const strokeColor = getEffectiveStrokeColor(s.color, isDark);
+  const fontSize = (s.size || 2) * 6 + 10;
+  const lineH = fontSize * 1.5;
+  const padX = 14;
+  const padY = 10;
+
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(1, s.size * 0.5);
+  ctx.lineJoin = 'miter';
+
+  // Draw Cell Backgrounds first
+  for (let r = 0; r < s.rows; r++) {
+    for (let c = 0; c < s.cols; c++) {
+      const isHeaderRow = r === 0 && s.hasHeaderRow;
+      const isHeaderCol = c === 0 && s.hasHeaderCol;
+
+      let cellBg = '';
+      if (isHeaderRow || isHeaderCol) {
+        cellBg = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.05)';
+      } else {
+        cellBg = isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.01)';
+      }
+
+      ctx.fillStyle = cellBg;
+      ctx.fillRect(
+        s.x + layout.cellX[c],
+        s.y + layout.cellY[r],
+        layout.colWidths[c],
+        layout.rowHeights[r]
+      );
+    }
+  }
+
+  // Draw Grid Lines (borders)
+  ctx.strokeRect(s.x, s.y, layout.totalWidth, layout.totalHeight);
+
+  // Vertical lines
+  for (let c = 1; c < s.cols; c++) {
+    ctx.beginPath();
+    ctx.moveTo(s.x + layout.cellX[c], s.y);
+    ctx.lineTo(s.x + layout.cellX[c], s.y + layout.totalHeight);
+    ctx.stroke();
+  }
+
+  // Horizontal lines
+  for (let r = 1; r < s.rows; r++) {
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y + layout.cellY[r]);
+    ctx.lineTo(s.x + layout.totalWidth, s.y + layout.cellY[r]);
+    ctx.stroke();
+  }
+
+  // Draw Text
+  ctx.fillStyle = getEffectiveTextColor(s, isDark);
+  ctx.font = `${fontSize}px "VazirComicSans", sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.direction = 'ltr';
+
+  for (let r = 0; r < s.rows; r++) {
+    for (let c = 0; c < s.cols; c++) {
+      const text = (s.cells && s.cells[r] && s.cells[r][c]) || '';
+      if (!text) continue;
+
+      const lines = text.split('\n');
+      const cellW = layout.colWidths[c];
+      const cellH = layout.rowHeights[r];
+
+      const centerX = s.x + layout.cellX[c] + cellW / 2;
+      const centerY = s.y + layout.cellY[r] + cellH / 2;
+
+      const totalTextH = lines.length * lineH;
+      const startY = centerY - totalTextH / 2;
+
+      lines.forEach((line, lineIdx) => {
+        ctx.fillText(line, centerX, startY + (lineIdx + 0.5) * lineH);
+      });
+    }
+  }
+
+  // Draw active cell focus outline directly on the canvas using dotted/dashed strokes
+  if (s._editingCell) {
+    const { r, c } = s._editingCell;
+    if (r < s.rows && c < s.cols) {
+      ctx.save();
+      ctx.strokeStyle = isDark ? '#1C1C1E' : '#F7F7F5';
+      ctx.lineWidth = Math.max(1.5, (s.size || 2) * 0.75);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(
+        s.x + layout.cellX[c],
+        s.y + layout.cellY[r],
+        layout.colWidths[c],
+        layout.rowHeights[r]
+      );
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+export function renderShape(
+  ctx: CanvasRenderingContext2D,
+  s: Stroke,
+  isDark: boolean = false,
+  onLoaded?: () => void
+): void {
+  const effectiveColor = getEffectiveStrokeColor(s.color, isDark);
+  ctx.save();
+  ctx.strokeStyle = effectiveColor;
+  ctx.fillStyle = effectiveColor;
+  ctx.lineWidth = s.size;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (s.type === 'pen') {
+    if (!s.points || s.points.length === 0) {
+      ctx.restore();
+      return;
+    }
+    const [p0x, p0y] = s.points[0];
+    let isSingleDot = true;
+    for (let i = 1; i < s.points.length; i++) {
+      if (Math.hypot(s.points[i][0] - p0x, s.points[i][1] - p0y) > 0.1) {
+        isSingleDot = false;
+        break;
+      }
+    }
+
+    if (isSingleDot) {
+      ctx.beginPath();
+      ctx.arc(p0x, p0y, Math.max(s.size / 2, 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(p0x, p0y);
+    for (let i = 1; i < s.points.length; i++) {
+      const mx = (s.points[i - 1][0] + s.points[i][0]) / 2;
+      const my = (s.points[i - 1][1] + s.points[i][1]) / 2;
+      ctx.quadraticCurveTo(s.points[i - 1][0], s.points[i - 1][1], mx, my);
+    }
+    ctx.stroke();
+  } else if (s.type === 'line') {
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(s.x2, s.y2);
+    ctx.stroke();
+  } else if (s.type === 'rect') {
+    if (s.filled) {
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+    }
+    ctx.strokeRect(s.x, s.y, s.w, s.h);
+  } else if (s.type === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(s.cx, s.cy, Math.abs(s.rx), Math.abs(s.ry), 0, 0, Math.PI * 2);
+    if (s.filled) {
+      ctx.fill();
+    }
+    ctx.stroke();
+  } else if (s.type === 'arrow') {
+    const dx = s.x2 - s.x1;
+    const dy = s.y2 - s.y1;
+    const angle = Math.atan2(dy, dx);
+    const headLen = Math.max(12, s.size * 4);
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(s.x2, s.y2);
+    ctx.stroke();
+    
+    ctx.beginPath();
+    ctx.moveTo(s.x2, s.y2);
+    ctx.lineTo(
+      s.x2 - headLen * Math.cos(angle - 0.4),
+      s.y2 - headLen * Math.sin(angle - 0.4)
+    );
+    ctx.moveTo(s.x2, s.y2);
+    ctx.lineTo(
+      s.x2 - headLen * Math.cos(angle + 0.4),
+      s.y2 - headLen * Math.sin(angle + 0.4)
+    );
+    ctx.stroke();
+  } else if (s.type === 'text') {
+    if (s.isMindMap) {
+      renderMindMapNodeBox(ctx, s, false, isDark);
+    }
+    const fontSize = s.fontSize ?? (s.size * 6 + 10);
+    ctx.font = `${fontSize}px "VazirComicSans", sans-serif`;
+    ctx.direction = s.dir || 'ltr';
+    ctx.textAlign = (s.dir === 'rtl' && !s.isMindMap) ? 'right' : 'left';
+    const lineH = fontSize * 1.5;
+
+    const charColors = s.charColors || [];
+    const lines = s.text.split('\n');
+
+    if (!charColors.length) {
+      ctx.fillStyle = getEffectiveTextColor(s, isDark);
+      lines.forEach((line, i) => {
+        ctx.fillText(line, s.x, s.y + i * lineH);
+      });
+    } else {
+      let charOffset = 0;
+      lines.forEach((line, i) => {
+        const lineY = s.y + i * lineH;
+        const lineLen = line.length;
+
+        const runs: { text: string; color: string }[] = [];
+        let currentRunText = '';
+        let currentRunColor = '';
+
+        for (let j = 0; j < lineLen; j++) {
+          const cIndex = charOffset + j;
+          const cColor = getEffectiveCharColor(charColors[cIndex], s, isDark);
+          if (j === 0) {
+            currentRunColor = cColor;
+            currentRunText = line[j];
+          } else if (cColor === currentRunColor) {
+            currentRunText += line[j];
+          } else {
+            runs.push({ text: currentRunText, color: currentRunColor });
+            currentRunText = line[j];
+            currentRunColor = cColor;
+          }
+        }
+        if (currentRunText) {
+          runs.push({ text: currentRunText, color: currentRunColor });
+        }
+
+        if (s.dir === 'rtl' && !s.isMindMap) {
+          const totalWidth = ctx.measureText(line).width;
+          let curX = s.x - totalWidth;
+          const prevAlign = ctx.textAlign;
+          ctx.textAlign = 'left';
+          runs.forEach(run => {
+            ctx.fillStyle = run.color;
+            ctx.fillText(run.text, curX, lineY);
+            curX += ctx.measureText(run.text).width;
+          });
+          ctx.textAlign = prevAlign;
+        } else {
+          let curX = s.x;
+          runs.forEach(run => {
+            ctx.fillStyle = run.color;
+            ctx.fillText(run.text, curX, lineY);
+            curX += ctx.measureText(run.text).width;
+          });
+        }
+
+        charOffset += lineLen + 1; // +1 for newline character
+      });
+    }
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+  } else if (s.type === 'table') {
+    renderTable(ctx, s as TableStroke, isDark);
+  } else if (s.type === 'image') {
+    renderImage(ctx, s as ImageStroke, onLoaded);
+  }
+  ctx.restore();
+}
+
+export function drawSelectionBox(
+  ctx: CanvasRenderingContext2D,
+  s: Stroke,
+  scale: number,
+  ctx2dForBounds?: CanvasRenderingContext2D | null
+): void {
+  const b = getBounds(s, ctx2dForBounds);
+  if (!b) return;
+  const pad = 6;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.4)';
+  ctx.lineWidth = 1.5 / scale;
+  ctx.setLineDash([5 / scale, 3 / scale]);
+  ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
+  ctx.setLineDash([]);
+  
+  // corner handles
+  const radius = 3.5 / scale;
+  const TL = [b.x - pad, b.y - pad];
+  const TR = [b.x + b.w + pad, b.y - pad];
+  const BL = [b.x - pad, b.y + b.h + pad];
+  const BR = [b.x + b.w + pad, b.y + b.h + pad];
+  
+  [TL, TR, BL, BR].forEach(([hx, hy]) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.4)';
+    ctx.lineWidth = 1.5 / scale;
+    ctx.beginPath();
+    ctx.arc(hx, hy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.restore();
+}

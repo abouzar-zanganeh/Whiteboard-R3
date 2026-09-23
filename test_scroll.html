@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { margin: 0; padding: 0; }
+    #container {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      position: relative;
+      background: #ccc;
+    }
+    textarea {
+      position: absolute;
+      left: 90vw;
+      top: 50vh;
+      width: 200px;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="container" onscroll="console.log('scrolled', this.scrollLeft); this.scrollLeft = 0; this.scrollTop = 0;">
+    <textarea id="ta">Hello</textarea>
+  </div>
+  <script>
+    const ta = document.getElementById('ta');
+    ta.addEventListener('input', () => {
+      ta.style.width = ta.scrollWidth + 'px';
+    });
+  </script>
+</body>
+</html>

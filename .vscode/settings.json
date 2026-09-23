@@ -1,0 +1,6 @@
+{
+    //forces app to use system theme for dark/light mode
+    "window.autoDetectColorScheme": true,
+    "workbench.preferredDarkTheme": "Default Dark+",
+    "workbench.preferredLightTheme": "Default Light+"
+}

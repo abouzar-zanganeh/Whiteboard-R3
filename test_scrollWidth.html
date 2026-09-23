@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { padding: 50px; }
+    textarea {
+      position: absolute;
+      white-space: pre;
+      overflow: hidden;
+      resize: none;
+      font-size: 24px;
+      padding: 4px;
+      box-sizing: border-box;
+      border: 1px solid blue;
+    }
+  </style>
+</head>
+<body>
+  <textarea id="ta" style="width: 120px; height: 0px;" rows="1"></textarea>
+  <script>
+    const ta = document.getElementById('ta');
+    ta.addEventListener('input', () => {
+      // simulate autoResizeTextarea
+      const oldWidth = parseFloat(ta.style.width) || ta.offsetWidth;
+      ta.style.width = '0px';
+      ta.style.height = '0px';
+      const contentWidth = ta.scrollWidth;
+      const w = Math.max(contentWidth + 2, 120);
+      ta.style.width = w + 'px';
+      ta.style.height = ta.scrollHeight + 'px';
+    });
+    // trigger initial resize
+    ta.dispatchEvent(new Event('input'));
+  </script>
+</body>
+</html>

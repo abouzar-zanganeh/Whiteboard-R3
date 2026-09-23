@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { margin: 0; padding: 0; overflow: hidden; height: 100vh; }
+</style>
+</head>
+<body>
+<textarea id="t" style="position: absolute; top: 100px; left: 100px; width: 100px; height: 100px;"></textarea>
+<script>
+  const t = document.getElementById('t');
+  t.focus();
+  setTimeout(() => {
+    t.style.height = '0px';
+    const h = t.scrollHeight;
+    t.style.height = h + 'px';
+  }, 1000);
+</script>
+</body>
+</html>
