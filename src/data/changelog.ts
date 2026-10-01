@@ -13,11 +13,30 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.1';
-export const CURRENT_BUILD = 292;
-export const CURRENT_BUILD_NUMBER = 292;
+export const CURRENT_VERSION = '4.1.2';
+export const CURRENT_BUILD = 301;
+export const CURRENT_BUILD_NUMBER = 301;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.2',
+    build: 297,
+    date: '2026-10-01',
+    title: 'Minimalist Timer Cleanup & Adaptive Readout Alignment',
+    type: 'patch',
+    highlights: [
+      'Removed fine-tuning duration increment buttons from both standard and fullscreen timer interfaces.',
+      'Removed status labels (PAUSED, READY, RUNNING) under countdown digits for a clean, minimal aesthetic.',
+      'Added adaptive font scaling to prevent digit overlap with the progress ring on multi-hour timers.',
+      'Corrected minimal fullscreen overlay stacking order so it occludes the application tab bar.'
+    ],
+    changes: [
+      { type: 'improvement', description: 'Remove fine-tuning increment buttons from Timer Card and Minimal Fullscreen mode for a streamlined, minimalist interface.' },
+      { type: 'improvement', description: 'Remove uppercase status labels under countdown digits.' },
+      { type: 'fix', description: 'Prevent multi-hour countdown digits (HH:MM:SS) from colliding with the circular progress ring in standard and fullscreen modes.' },
+      { type: 'improvement', description: 'Elevate minimal timer overlay z-index to z-[300] for a distraction-free presentation.' }
+    ]
+  },
   {
     version: '4.1.1',
     build: 292,

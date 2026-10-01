@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TimerManagerHook, PRESET_MINUTES, MAX_TIMERS } from '../hooks/useTimerManager';
-import { CountdownTimer } from '../types';
+import { CountdownTimer, StopwatchState } from '../types';
 import {
   Play,
   Pause,
@@ -91,6 +91,9 @@ function TimerCard({
   const [hoursInput, setHoursInput] = useState(Math.floor(currentTotalSeconds / 3600));
   const [minutesInput, setMinutesInput] = useState(Math.floor((currentTotalSeconds % 3600) / 60));
   const [secondsInput, setSecondsInput] = useState(currentTotalSeconds % 60);
+
+  const formattedTime = formatTime(timer.remainingMs);
+  const hasHours = formattedTime.length > 5;
 
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
@@ -227,13 +230,21 @@ function TimerCard({
           </svg>
 
           {/* Tabular Readout inside Circle */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center select-none">
-            <span className="font-mono text-3xl font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums]">
-              {formatTime(timer.remainingMs)}
+          <div className="absolute inset-0 flex flex-col items-center justify-center select-none px-3 text-center">
+            <span
+              className={`font-mono font-bold text-gray-900 dark:text-white [font-variant-numeric:tabular-nums] ${
+                hasHours
+                  ? 'text-[21px] tracking-tight leading-none'
+                  : 'text-3xl tracking-tight'
+              }`}
+            >
+              {formattedTime}
             </span>
-            <span className="text-[11px] font-medium tracking-wide uppercase mt-0.5 text-gray-400 dark:text-gray-500">
-              {isRinging ? 'Alarm Ringing' : isRunning ? 'Running' : isPaused ? 'Paused' : 'Ready'}
-            </span>
+            {isRinging && (
+              <span className="text-[11px] font-medium tracking-wide uppercase mt-0.5 text-amber-500 animate-pulse">
+                Alarm Ringing
+              </span>
+            )}
           </div>
         </div>
 
@@ -353,33 +364,6 @@ function TimerCard({
         </div>
       )}
 
-      {/* Quick Adjust Increment Buttons (+10s, +1m, +5m) */}
-      {!isRinging && (
-        <div className="flex items-center justify-center gap-1.5 mb-3">
-          <button
-            onClick={() => onAdjustDuration(10 * 1000)}
-            className="px-2 py-1 rounded-lg text-[11px] font-mono font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
-            title="Add 10 seconds"
-          >
-            +10s
-          </button>
-          <button
-            onClick={() => onAdjustDuration(60 * 1000)}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
-            title="Add 1 minute"
-          >
-            +1m
-          </button>
-          <button
-            onClick={() => onAdjustDuration(5 * 60 * 1000)}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
-            title="Add 5 minutes"
-          >
-            +5m
-          </button>
-        </div>
-      )}
-
       {/* Control Actions: Start / Pause / Reset */}
       <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-white/5">
         {isRunning ? (
@@ -492,9 +476,12 @@ function MinimalFullscreenTimer({
     };
   }, []);
 
+  const hasHours = formatTime(timer.remainingMs).length > 5;
+  const timeFormatted = formatTime(timer.remainingMs);
+
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-between p-6 sm:p-12 select-none transition-colors duration-500 ${
+      className={`fixed inset-0 z-[300] flex flex-col items-center justify-between p-6 sm:p-10 select-none transition-colors duration-500 ${
         isRinging
           ? 'bg-amber-500/20 dark:bg-amber-950/80 backdrop-blur-3xl animate-pulse'
           : 'bg-[#F7F7F5] dark:bg-[#121214]'
@@ -513,18 +500,17 @@ function MinimalFullscreenTimer({
 
         <button
           onClick={onClose}
-          className="group flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95"
+          className="p-2.5 rounded-xl bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 transition-all cursor-pointer hover:scale-105 active:scale-95"
           title="Exit fullscreen (Esc)"
           aria-label="Exit fullscreen"
         >
-          <span>Exit Minimal</span>
-          <Minimize2 size={15} />
+          <Minimize2 size={16} />
         </button>
       </div>
 
       {/* Main Center Minimalist Content */}
       <div className="relative flex flex-col items-center justify-center my-auto">
-        <div className="relative w-72 h-72 sm:w-96 sm:h-96 flex items-center justify-center">
+        <div className="relative w-[280px] h-[280px] sm:w-[380px] sm:h-[380px] md:w-[440px] md:h-[440px] lg:w-[480px] lg:h-[480px] max-w-[62vh] max-h-[62vh] aspect-square flex items-center justify-center">
           <svg className="w-full h-full -rotate-90 transform drop-shadow-md" viewBox="0 0 300 300">
             {/* Background Track */}
             <circle
@@ -555,21 +541,23 @@ function MinimalFullscreenTimer({
             />
           </svg>
 
-          {/* Central Digits & Status */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
-            <span className="font-mono text-6xl sm:text-8xl md:text-9xl font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums] select-none">
-              {formatTime(timer.remainingMs)}
+          {/* Central Digits & Status with padding from ring perimeter */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-8 sm:px-12">
+            <span
+              className={`font-mono font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums] select-none ${
+                hasHours
+                  ? 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl'
+                  : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl'
+              }`}
+            >
+              {timeFormatted}
             </span>
 
-            <span className="text-xs sm:text-sm font-semibold tracking-wider uppercase mt-2 text-gray-500 dark:text-gray-400">
-              {isRinging
-                ? 'Time Up!'
-                : isRunning
-                ? 'Running'
-                : isPaused
-                ? 'Paused'
-                : 'Ready'}
-            </span>
+            {isRinging && (
+              <span className="text-xs sm:text-sm font-semibold tracking-wider uppercase mt-2 sm:mt-3 text-amber-500 animate-pulse">
+                Time Up!
+              </span>
+            )}
           </div>
         </div>
 
@@ -590,27 +578,6 @@ function MinimalFullscreenTimer({
       {/* Bottom Minimalist Controls Bar */}
       {!isRinging && (
         <div className="w-full max-w-md flex flex-col items-center gap-4 pb-2">
-          {/* Quick Adjustment Pills */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => onAdjustDuration(-60000)}
-              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-            >
-              -1m
-            </button>
-            <button
-              onClick={() => onAdjustDuration(60000)}
-              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-            >
-              +1m
-            </button>
-            <button
-              onClick={() => onAdjustDuration(300000)}
-              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-            >
-              +5m
-            </button>
-          </div>
 
           {/* Primary Controls */}
           <div className="flex items-center gap-6">
@@ -653,6 +620,149 @@ function MinimalFullscreenTimer({
   );
 }
 
+// Minimal Fullscreen Mode Component for Stopwatch
+function MinimalFullscreenStopwatch({
+  stopwatch,
+  onClose,
+  onStart,
+  onPause,
+  onReset,
+}: {
+  stopwatch: StopwatchState;
+  onClose: () => void;
+  onStart: () => void;
+  onPause: () => void;
+  onReset: () => void;
+}) {
+  const isRunning = stopwatch.status === 'running';
+
+  // Keyboard shortcut listener: Space to toggle, R to reset, Esc to exit
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        if (isRunning) {
+          onPause();
+        } else {
+          onStart();
+        }
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        onReset();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isRunning, onPause, onStart, onReset, onClose]);
+
+  // Request browser fullscreen if available and restore on unmount
+  useEffect(() => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignored if browser restricts automatic fullscreen
+    }
+
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        // Handled gracefully
+      }
+    };
+
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, []);
+
+  const stopwatchFormatted = formatStopwatchTime(stopwatch.elapsedMs);
+
+  return (
+    <div className="fixed inset-0 z-[300] flex flex-col items-center justify-between p-6 sm:p-10 select-none bg-[#F7F7F5] dark:bg-[#121214] transition-colors duration-500">
+      {/* Top Header: Label & Exit */}
+      <div className="w-full max-w-4xl flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+            Stopwatch
+          </span>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="p-2.5 rounded-xl bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 transition-all cursor-pointer hover:scale-105 active:scale-95"
+          title="Exit fullscreen (Esc)"
+          aria-label="Exit fullscreen"
+        >
+          <Minimize2 size={16} />
+        </button>
+      </div>
+
+      {/* Main Center Minimalist Content */}
+      <div className="relative flex flex-col items-center justify-center my-auto">
+        <div className="flex items-baseline justify-center select-none py-4">
+          <span className="font-mono text-7xl sm:text-8xl md:text-9xl font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums]">
+            {stopwatchFormatted.time}
+          </span>
+          <span className="font-mono text-3xl sm:text-4xl md:text-5xl font-semibold text-orange-500 [font-variant-numeric:tabular-nums] ml-1.5 sm:ml-2">
+            {stopwatchFormatted.fraction}
+          </span>
+        </div>
+      </div>
+
+      {/* Bottom Minimalist Controls Bar */}
+      <div className="w-full max-w-md flex flex-col items-center gap-4 pb-2">
+        {/* Primary Controls */}
+        <div className="flex items-center gap-6">
+          <button
+            onClick={onReset}
+            disabled={stopwatch.elapsedMs === 0 && stopwatch.status === 'idle'}
+            className="p-3.5 rounded-full bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 transition-all cursor-pointer hover:scale-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100"
+            title="Reset (R)"
+            aria-label="Reset stopwatch"
+          >
+            <RotateCcw size={20} />
+          </button>
+
+          {isRunning ? (
+            <button
+              onClick={onPause}
+              className="w-16 h-16 rounded-full bg-amber-500 hover:bg-amber-600 text-white shadow-xl shadow-amber-500/25 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+              title="Pause (Space)"
+              aria-label="Pause stopwatch"
+            >
+              <Pause size={28} />
+            </button>
+          ) : (
+            <button
+              onClick={onStart}
+              className="w-16 h-16 rounded-full bg-orange-500 hover:bg-orange-600 text-white shadow-xl shadow-orange-500/25 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+              title="Start (Space)"
+              aria-label="Start stopwatch"
+            >
+              <Play size={28} className="translate-x-0.5" />
+            </button>
+          )}
+        </div>
+
+        <p className="text-[11px] text-gray-400 dark:text-gray-500 text-center">
+          Press <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">Space</kbd> to toggle, <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">R</kbd> to reset, <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">Esc</kbd> to exit
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function TimerTab({ timerManager }: TimerTabProps) {
   const {
     timers,
@@ -672,6 +782,7 @@ export function TimerTab({ timerManager }: TimerTabProps) {
   } = timerManager;
 
   const [fullscreenTimerId, setFullscreenTimerId] = useState<string | null>(null);
+  const [isStopwatchFullscreen, setIsStopwatchFullscreen] = useState(false);
 
   const activeFullscreenTimer = timers.find((t) => t.id === fullscreenTimerId);
 
@@ -691,6 +802,17 @@ export function TimerTab({ timerManager }: TimerTabProps) {
           onReset={() => resetTimer(activeFullscreenTimer.id)}
           onDismiss={() => dismissTimerAlarm(activeFullscreenTimer.id)}
           onAdjustDuration={(delta) => adjustTimerDuration(activeFullscreenTimer.id, delta)}
+        />
+      )}
+
+      {/* Minimal Fullscreen Mode for Stopwatch */}
+      {isStopwatchFullscreen && (
+        <MinimalFullscreenStopwatch
+          stopwatch={stopwatch}
+          onClose={() => setIsStopwatchFullscreen(false)}
+          onStart={startStopwatch}
+          onPause={pauseStopwatch}
+          onReset={resetStopwatch}
         />
       )}
 
@@ -741,7 +863,14 @@ export function TimerTab({ timerManager }: TimerTabProps) {
                   }
                   removeTimer(timer.id);
                 }}
-                onFullscreen={() => setFullscreenTimerId(timer.id)}
+                onFullscreen={() => {
+                  try {
+                    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                      document.documentElement.requestFullscreen().catch(() => {});
+                    }
+                  } catch {}
+                  setFullscreenTimerId(timer.id);
+                }}
                 onUpdateLabel={(val) => updateTimerLabel(timer.id, val)}
                 onSetDuration={(ms) => setTimerDuration(timer.id, ms)}
                 onAdjustDuration={(delta) => adjustTimerDuration(timer.id, delta)}
@@ -759,9 +888,28 @@ export function TimerTab({ timerManager }: TimerTabProps) {
             </h2>
           </div>
 
-          <div className="p-6 sm:p-8 rounded-2xl bg-white/90 dark:bg-[#1E1E21]/90 border border-gray-200/80 dark:border-white/10 shadow-md backdrop-blur-xl flex flex-col items-center justify-center">
+          <div className="relative p-6 sm:p-8 rounded-2xl bg-white/90 dark:bg-[#1E1E21]/90 border border-gray-200/80 dark:border-white/10 shadow-md backdrop-blur-xl flex flex-col items-center justify-center">
+            {/* Stopwatch Header: Diagonal Expansion Action */}
+            <div className="w-full flex items-center justify-end mb-2">
+              <button
+                onClick={() => {
+                  try {
+                    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                      document.documentElement.requestFullscreen().catch(() => {});
+                    }
+                  } catch {}
+                  setIsStopwatchFullscreen(true);
+                }}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-orange-500 hover:bg-orange-500/10 dark:hover:text-orange-400 transition-colors cursor-pointer"
+                title="Minimal Fullscreen mode"
+                aria-label="Enter minimal fullscreen"
+              >
+                <Maximize2 size={14} />
+              </button>
+            </div>
+
             {/* Stopwatch High-Precision Readout */}
-            <div className="flex items-baseline select-none py-4">
+            <div className="flex items-baseline select-none py-4 mb-4">
               <span className="font-mono text-5xl sm:text-7xl font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums]">
                 {stopwatchFormatted.time}
               </span>
@@ -769,10 +917,6 @@ export function TimerTab({ timerManager }: TimerTabProps) {
                 {stopwatchFormatted.fraction}
               </span>
             </div>
-
-            <p className="text-xs text-gray-400 mb-6 font-medium">
-              {isStopwatchRunning ? 'Stopwatch is running' : isStopwatchPaused ? 'Stopwatch is paused' : 'Stopwatch ready'}
-            </p>
 
             {/* Stopwatch Controls */}
             <div className="flex items-center gap-4">
