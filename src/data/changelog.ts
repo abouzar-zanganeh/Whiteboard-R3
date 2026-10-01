@@ -13,11 +13,28 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.0.0';
-export const CURRENT_BUILD = 288;
-export const CURRENT_BUILD_NUMBER = 288;
+export const CURRENT_VERSION = '4.1.0';
+export const CURRENT_BUILD = 290;
+export const CURRENT_BUILD_NUMBER = 290;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.0',
+    build: 290,
+    date: '2026-10-01',
+    title: 'Minimal Fullscreen Mode & Centered Timer Layout',
+    type: 'minor',
+    highlights: [
+      'Distraction-free minimal fullscreen mode for countdown timers with keyboard controls.',
+      'Centered timer cards layout replacing full-width grid spanning.',
+      'Streamlined Timer tab interface removing redundant header descriptions.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Add minimal fullscreen timer view with large digits, ring animation, and keyboard shortcuts (Space, R, Esc).' },
+      { type: 'improvement', description: 'Center timer cards with fixed responsive dimensions.' },
+      { type: 'improvement', description: 'Remove top header banner to optimize vertical space and streamline the user experience.' }
+    ]
+  },
   {
     version: '4.0.0',
     build: 286,

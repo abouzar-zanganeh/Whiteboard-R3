@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { TimerManagerHook, PRESET_MINUTES, MAX_TIMERS } from '../hooks/useTimerManager';
 import { CountdownTimer } from '../types';
 import {
@@ -14,7 +14,9 @@ import {
   CheckCircle2,
   Edit2,
   ChevronUp,
-  ChevronDown
+  ChevronDown,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 interface TimerTabProps {
@@ -62,6 +64,7 @@ function TimerCard({
   onReset,
   onDismiss,
   onDelete,
+  onFullscreen,
   onUpdateLabel,
   onSetDuration,
   onAdjustDuration,
@@ -74,6 +77,7 @@ function TimerCard({
   onReset: () => void;
   onDismiss: () => void;
   onDelete: () => void;
+  onFullscreen: () => void;
   onUpdateLabel: (val: string) => void;
   onSetDuration: (ms: number) => void;
   onAdjustDuration: (deltaMs: number) => void;
@@ -110,7 +114,7 @@ function TimerCard({
 
   return (
     <div
-      className={`relative flex flex-col justify-between p-5 rounded-2xl border transition-all duration-300 backdrop-blur-xl ${
+      className={`relative flex flex-col justify-between p-5 rounded-2xl border transition-all duration-300 backdrop-blur-xl w-full max-w-[340px] sm:w-[340px] ${
         isRinging
           ? 'bg-amber-500/15 dark:bg-amber-950/40 border-amber-500/60 shadow-xl shadow-amber-500/10 ring-2 ring-amber-500/40 animate-pulse'
           : isRunning
@@ -143,7 +147,7 @@ function TimerCard({
                 onUpdateLabel(tempLabel.trim() || timer.label);
                 setIsEditingLabel(false);
               }}
-              className="p-1 rounded text-orange-600 dark:text-orange-400 hover:bg-orange-500/10"
+              className="p-1 rounded text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 cursor-pointer"
               title="Save label"
             >
               <CheckCircle2 size={16} />
@@ -166,11 +170,20 @@ function TimerCard({
         )}
 
         <div className="flex items-center gap-1">
+          <button
+            onClick={onFullscreen}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-orange-500 hover:bg-orange-500/10 dark:hover:text-orange-400 transition-colors cursor-pointer"
+            title="Minimal Fullscreen mode"
+            aria-label="Enter minimal fullscreen"
+          >
+            <Maximize2 size={14} />
+          </button>
           {canDelete && (
             <button
               onClick={onDelete}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
               title="Delete timer"
+              aria-label="Delete timer"
             >
               <Trash2 size={14} />
             </button>
@@ -400,6 +413,246 @@ function TimerCard({
   );
 }
 
+// Minimal Fullscreen Mode Component
+function MinimalFullscreenTimer({
+  timer,
+  onClose,
+  onStart,
+  onPause,
+  onReset,
+  onDismiss,
+  onAdjustDuration,
+}: {
+  timer: CountdownTimer;
+  onClose: () => void;
+  onStart: () => void;
+  onPause: () => void;
+  onReset: () => void;
+  onDismiss: () => void;
+  onAdjustDuration: (deltaMs: number) => void;
+}) {
+  const isRinging = timer.status === 'ringing';
+  const isRunning = timer.status === 'running';
+  const isPaused = timer.status === 'paused';
+
+  const radius = 130;
+  const circumference = 2 * Math.PI * radius;
+  const fraction = timer.durationMs > 0 ? Math.max(0, Math.min(1, timer.remainingMs / timer.durationMs)) : 0;
+  const strokeDashoffset = circumference * (1 - fraction);
+
+  // Keyboard shortcut listener: Space to toggle, R to reset, Esc to exit
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        if (isRinging) {
+          onDismiss();
+        } else if (isRunning) {
+          onPause();
+        } else {
+          onStart();
+        }
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        onReset();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isRinging, isRunning, onDismiss, onPause, onStart, onReset, onClose]);
+
+  // Request browser fullscreen if available and restore on unmount
+  useEffect(() => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignored if browser restricts automatic fullscreen
+    }
+
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        // Handled gracefully
+      }
+    };
+
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, []);
+
+  return (
+    <div
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-between p-6 sm:p-12 select-none transition-colors duration-500 ${
+        isRinging
+          ? 'bg-amber-500/20 dark:bg-amber-950/80 backdrop-blur-3xl animate-pulse'
+          : 'bg-[#F7F7F5] dark:bg-[#121214]'
+      }`}
+    >
+      {/* Top Header: Label & Exit */}
+      <div className="w-full max-w-4xl flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+            Timer
+          </span>
+          <span className="text-base sm:text-lg font-bold text-gray-800 dark:text-gray-100 truncate max-w-xs sm:max-w-md">
+            {timer.label}
+          </span>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="group flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95"
+          title="Exit fullscreen (Esc)"
+          aria-label="Exit fullscreen"
+        >
+          <span>Exit Minimal</span>
+          <Minimize2 size={15} />
+        </button>
+      </div>
+
+      {/* Main Center Minimalist Content */}
+      <div className="relative flex flex-col items-center justify-center my-auto">
+        <div className="relative w-72 h-72 sm:w-96 sm:h-96 flex items-center justify-center">
+          <svg className="w-full h-full -rotate-90 transform drop-shadow-md" viewBox="0 0 300 300">
+            {/* Background Track */}
+            <circle
+              cx="150"
+              cy="150"
+              r={radius}
+              className="stroke-gray-200/80 dark:stroke-white/10"
+              strokeWidth="12"
+              fill="transparent"
+            />
+            {/* Active Progress */}
+            <circle
+              cx="150"
+              cy="150"
+              r={radius}
+              className={`transition-all duration-300 ease-linear ${
+                isRinging
+                  ? 'stroke-amber-500'
+                  : isRunning
+                  ? 'stroke-orange-500'
+                  : 'stroke-orange-400/60'
+              }`}
+              strokeWidth="12"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              strokeLinecap="round"
+              fill="transparent"
+            />
+          </svg>
+
+          {/* Central Digits & Status */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
+            <span className="font-mono text-6xl sm:text-8xl md:text-9xl font-bold tracking-tight text-gray-900 dark:text-white [font-variant-numeric:tabular-nums] select-none">
+              {formatTime(timer.remainingMs)}
+            </span>
+
+            <span className="text-xs sm:text-sm font-semibold tracking-wider uppercase mt-2 text-gray-500 dark:text-gray-400">
+              {isRinging
+                ? 'Time Up!'
+                : isRunning
+                ? 'Running'
+                : isPaused
+                ? 'Paused'
+                : 'Ready'}
+            </span>
+          </div>
+        </div>
+
+        {/* Ringing Alarm Call-to-action */}
+        {isRinging && (
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <button
+              onClick={onDismiss}
+              className="flex items-center gap-3 px-8 py-3.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-bold text-base shadow-xl shadow-amber-500/30 transition-all cursor-pointer hover:scale-105 active:scale-95 animate-bounce"
+            >
+              <Bell size={20} />
+              <span>Dismiss Alarm</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Minimalist Controls Bar */}
+      {!isRinging && (
+        <div className="w-full max-w-md flex flex-col items-center gap-4 pb-2">
+          {/* Quick Adjustment Pills */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onAdjustDuration(-60000)}
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
+            >
+              -1m
+            </button>
+            <button
+              onClick={() => onAdjustDuration(60000)}
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
+            >
+              +1m
+            </button>
+            <button
+              onClick={() => onAdjustDuration(300000)}
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
+            >
+              +5m
+            </button>
+          </div>
+
+          {/* Primary Controls */}
+          <div className="flex items-center gap-6">
+            <button
+              onClick={onReset}
+              className="p-3.5 rounded-full bg-gray-200/80 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/20 text-gray-700 dark:text-gray-200 transition-all cursor-pointer hover:scale-105 active:scale-95"
+              title="Reset (R)"
+              aria-label="Reset timer"
+            >
+              <RotateCcw size={20} />
+            </button>
+
+            {isRunning ? (
+              <button
+                onClick={onPause}
+                className="w-16 h-16 rounded-full bg-amber-500 hover:bg-amber-600 text-white shadow-xl shadow-amber-500/25 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+                title="Pause (Space)"
+                aria-label="Pause timer"
+              >
+                <Pause size={28} />
+              </button>
+            ) : (
+              <button
+                onClick={onStart}
+                className="w-16 h-16 rounded-full bg-orange-500 hover:bg-orange-600 text-white shadow-xl shadow-orange-500/25 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+                title="Start (Space)"
+                aria-label="Start timer"
+              >
+                <Play size={28} className="translate-x-0.5" />
+              </button>
+            )}
+          </div>
+
+          <p className="text-[11px] text-gray-400 dark:text-gray-500 text-center">
+            Press <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">Space</kbd> to toggle, <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">R</kbd> to reset, <kbd className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-mono text-[10px]">Esc</kbd> to exit
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TimerTab({ timerManager }: TimerTabProps) {
   const {
     timers,
@@ -418,59 +671,61 @@ export function TimerTab({ timerManager }: TimerTabProps) {
     resetStopwatch,
   } = timerManager;
 
+  const [fullscreenTimerId, setFullscreenTimerId] = useState<string | null>(null);
+
+  const activeFullscreenTimer = timers.find((t) => t.id === fullscreenTimerId);
+
   const stopwatchFormatted = formatStopwatchTime(stopwatch.elapsedMs);
   const isStopwatchRunning = stopwatch.status === 'running';
   const isStopwatchPaused = stopwatch.status === 'paused';
 
   return (
     <div className="w-full h-full overflow-y-auto bg-[#F7F7F5] dark:bg-[#151517] text-gray-900 dark:text-gray-100 p-4 sm:p-8 flex flex-col items-center">
-      <div className="w-full max-w-6xl space-y-8 pb-12">
-        {/* Top Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-white/10">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-md">
-                <TimerIcon size={20} />
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
-                Timer & Stopwatch
-              </h1>
-            </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              High-precision drift-compensated multi-timer suite. Stays running continuously across tab switches.
-            </p>
-          </div>
+      {/* Minimal Fullscreen Mode */}
+      {activeFullscreenTimer && (
+        <MinimalFullscreenTimer
+          timer={activeFullscreenTimer}
+          onClose={() => setFullscreenTimerId(null)}
+          onStart={() => startTimer(activeFullscreenTimer.id)}
+          onPause={() => pauseTimer(activeFullscreenTimer.id)}
+          onReset={() => resetTimer(activeFullscreenTimer.id)}
+          onDismiss={() => dismissTimerAlarm(activeFullscreenTimer.id)}
+          onAdjustDuration={(delta) => adjustTimerDuration(activeFullscreenTimer.id, delta)}
+        />
+      )}
 
-          {/* Add Timer Action */}
-          <div className="flex items-center gap-2">
+      <div className="w-full max-w-5xl space-y-8 pb-12">
+        {/* Section 1: Concurrent Countdown Multi-Timers */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-white/10">
+            <div className="flex items-center gap-2">
+              <Clock size={16} className="text-orange-500" />
+              <h2 className="text-sm font-bold tracking-wide uppercase text-gray-500 dark:text-gray-400">
+                Countdown Timers
+              </h2>
+              <span className="text-xs text-gray-400 font-medium">
+                ({timers.length}/{MAX_TIMERS})
+              </span>
+            </div>
+
+            {/* Compact Add Timer Button */}
             <button
               onClick={() => addTimer()}
               disabled={timers.length >= MAX_TIMERS}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xs transition-all ${
                 timers.length >= MAX_TIMERS
                   ? 'bg-gray-200 dark:bg-white/5 text-gray-400 cursor-not-allowed'
                   : 'bg-orange-500 hover:bg-orange-600 text-white shadow-orange-500/20 cursor-pointer hover:scale-105 active:scale-95'
               }`}
               title={timers.length >= MAX_TIMERS ? `Maximum limit of ${MAX_TIMERS} timers reached` : 'Add another countdown timer'}
             >
-              <Plus size={16} />
-              <span>Add Timer ({timers.length}/{MAX_TIMERS})</span>
+              <Plus size={15} />
+              <span>Add Timer</span>
             </button>
           </div>
-        </div>
 
-        {/* Section 1: Concurrent Countdown Multi-Timers */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold tracking-wide uppercase text-gray-500 dark:text-gray-400">
-              Countdown Timers
-            </h2>
-            <span className="text-xs text-gray-400">
-              {timers.length} of {MAX_TIMERS} active slots
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Centered Timer Cards */}
+          <div className="flex flex-wrap items-center justify-center gap-6">
             {timers.map((timer) => (
               <TimerCard
                 key={timer.id}
@@ -480,7 +735,13 @@ export function TimerTab({ timerManager }: TimerTabProps) {
                 onPause={() => pauseTimer(timer.id)}
                 onReset={() => resetTimer(timer.id)}
                 onDismiss={() => dismissTimerAlarm(timer.id)}
-                onDelete={() => removeTimer(timer.id)}
+                onDelete={() => {
+                  if (fullscreenTimerId === timer.id) {
+                    setFullscreenTimerId(null);
+                  }
+                  removeTimer(timer.id);
+                }}
+                onFullscreen={() => setFullscreenTimerId(timer.id)}
                 onUpdateLabel={(val) => updateTimerLabel(timer.id, val)}
                 onSetDuration={(ms) => setTimerDuration(timer.id, ms)}
                 onAdjustDuration={(delta) => adjustTimerDuration(timer.id, delta)}
