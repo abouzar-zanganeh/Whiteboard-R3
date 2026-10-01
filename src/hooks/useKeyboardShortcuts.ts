@@ -20,7 +20,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   pan: 'h',
   select: 'v',
   undo: 'e',
-  redo: 'f',
+  redo: '',
   clear: 'Delete',
   zoom: 'z',
 };
@@ -361,8 +361,8 @@ export function useKeyboardShortcuts({
         updateShapePreview(lastXRef.current, lastYRef.current, e);
       }
 
-      // Shift+H hide/show toolbar and HUD controls
-      if (e.shiftKey && englishKey.toLowerCase() === 'h') {
+      // 'f' hide/show toolbar and HUD controls (YouTube-style fullscreen/clean interface shortcut)
+      if ((englishKey.toLowerCase() === 'f' || e.code === 'KeyF') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
 
         // Dedicated stepped concealment cycle for video tabs:
@@ -377,11 +377,11 @@ export function useKeyboardShortcuts({
             // First use: Hide toolbars, keep video player HUD visible
             setUiVisible(false);
             setVideoHudVisible?.(true);
-            triggerToast('Toolbars hidden (Press Shift+H to hide video controls)');
+            triggerToast('Toolbars hidden (Press F to hide video controls)');
           } else if (hudVisible) {
             // Second use: Hide video player HUD (all controls hidden)
             setVideoHudVisible?.(false);
-            triggerToast('All controls hidden (Press Shift+H to restore all)');
+            triggerToast('All controls hidden (Press F to restore all)');
           } else {
             // Third use: Both reappear
             setUiVisible(true);
@@ -393,7 +393,7 @@ export function useKeyboardShortcuts({
 
         // Standard 2-state toggle for non-video tabs (canvas / PDF)
         const next = !uiVisibleRef.current;
-        triggerToast(next ? 'Toolbars visible' : 'Toolbars hidden (Press Shift+H to restore)');
+        triggerToast(next ? 'Toolbars visible' : 'Toolbars hidden (Press F to restore)');
         setUiVisible(next);
         return;
       }

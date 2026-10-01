@@ -132,7 +132,7 @@ export default function ShortcutsModal({
       {
         id: 'toggle-ui',
         name: 'Toggle Clean Canvas UI',
-        keys: [shiftKey, 'H'],
+        keys: ['F'],
         description: 'Hide/show toolbars (On video tabs: 1st hides toolbars, 2nd hides video HUD, 3rd restores both)',
       },
       {
@@ -337,7 +337,7 @@ export default function ShortcutsModal({
       {
         id: 'video-stepped-ui',
         name: 'Stepped HUD Concealment',
-        keys: [shiftKey, 'H'],
+        keys: ['F'],
         description: '1st hides toolbars, 2nd hides video HUD, 3rd restores all controls',
         badge: 'Video Player',
       },

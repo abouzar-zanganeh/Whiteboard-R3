@@ -13,11 +13,29 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.2';
-export const CURRENT_BUILD = 301;
-export const CURRENT_BUILD_NUMBER = 301;
+export const CURRENT_VERSION = '4.1.3';
+export const CURRENT_BUILD = 303;
+export const CURRENT_BUILD_NUMBER = 303;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.3',
+    build: 303,
+    date: '2026-10-01',
+    title: 'Direct-Manipulation Timer Readout & Preset Streamlining',
+    type: 'patch',
+    highlights: [
+      'Converted countdown digits into a direct-manipulation interactive button to configure exact timer duration.',
+      'Added pointer cursor and subtle hover styling to indicate digit interactivity.',
+      'Pauses running timers automatically when opening the exact duration picker via digit click.',
+      'Removed the redundant "Set Exact Time" link from the Quick Presets header.'
+    ],
+    changes: [
+      { type: 'improvement', description: 'Make timer digits clickable to open custom duration controls, pausing running timers on activation.' },
+      { type: 'improvement', description: 'Add pointer hover state and accessible tooltip to countdown digits.' },
+      { type: 'improvement', description: 'Remove "Set Exact Time" link to streamline the timer card interface.' }
+    ]
+  },
   {
     version: '4.1.2',
     build: 297,

@@ -91,7 +91,9 @@ export default function App() {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('wb-shortcuts') : null;
     if (saved) {
       try {
-        return { ...DEFAULT_SHORTCUTS, ...JSON.parse(saved) };
+        const parsed = JSON.parse(saved);
+        if (parsed.redo === 'f') parsed.redo = '';
+        return { ...DEFAULT_SHORTCUTS, ...parsed };
       } catch (e) {}
     }
     return { ...DEFAULT_SHORTCUTS };

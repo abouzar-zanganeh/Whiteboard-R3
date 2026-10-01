@@ -115,6 +115,22 @@ function TimerCard({
     }
   };
 
+  const handleOpenExactTime = () => {
+    if (isRinging) return;
+    if (showManualPicker) {
+      setShowManualPicker(false);
+      return;
+    }
+    if (isRunning) {
+      onPause();
+    }
+    const s = Math.floor(timer.durationMs / 1000);
+    setHoursInput(Math.floor(s / 3600));
+    setMinutesInput(Math.floor((s % 3600) / 60));
+    setSecondsInput(s % 60);
+    setShowManualPicker(true);
+  };
+
   return (
     <div
       className={`relative flex flex-col justify-between p-5 rounded-2xl border transition-all duration-300 backdrop-blur-xl w-full max-w-[340px] sm:w-[340px] ${
@@ -231,15 +247,24 @@ function TimerCard({
 
           {/* Tabular Readout inside Circle */}
           <div className="absolute inset-0 flex flex-col items-center justify-center select-none px-3 text-center">
-            <span
-              className={`font-mono font-bold text-gray-900 dark:text-white [font-variant-numeric:tabular-nums] ${
+            <button
+              type="button"
+              onClick={handleOpenExactTime}
+              disabled={isRinging}
+              className={`group/digits font-mono font-bold [font-variant-numeric:tabular-nums] rounded-xl px-2.5 py-1 transition-all duration-200 cursor-pointer ${
                 hasHours
                   ? 'text-[21px] tracking-tight leading-none'
                   : 'text-3xl tracking-tight'
+              } ${
+                isRinging
+                  ? 'text-amber-500 cursor-default'
+                  : 'text-gray-900 dark:text-white hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50'
               }`}
+              title={isRinging ? undefined : 'Click to set exact time'}
+              aria-label="Set exact timer duration"
             >
               {formattedTime}
-            </span>
+            </button>
             {isRinging && (
               <span className="text-[11px] font-medium tracking-wide uppercase mt-0.5 text-amber-500 animate-pulse">
                 Alarm Ringing
@@ -269,18 +294,6 @@ function TimerCard({
             <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
               Quick Presets
             </span>
-            <button
-              onClick={() => {
-                const s = Math.floor(timer.durationMs / 1000);
-                setHoursInput(Math.floor(s / 3600));
-                setMinutesInput(Math.floor((s % 3600) / 60));
-                setSecondsInput(s % 60);
-                setShowManualPicker(true);
-              }}
-              className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
-            >
-              Set Exact Time
-            </button>
           </div>
           <div className="grid grid-cols-5 gap-1">
             {PRESET_MINUTES.map((m) => {

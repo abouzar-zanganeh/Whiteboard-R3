@@ -502,7 +502,7 @@ export default function Whiteboard({
 
   // Modals & Popups
   const [shortcuts, setShortcuts] = useState<Shortcuts>(() => {
-    const SHORTCUTS_VER = 'v3_defaults';
+    const SHORTCUTS_VER = 'v4_defaults';
     const savedVer = localStorage.getItem('wb-shortcuts-version');
     if (savedVer !== SHORTCUTS_VER) {
       localStorage.setItem('wb-shortcuts-version', SHORTCUTS_VER);
@@ -513,6 +513,7 @@ export default function Whiteboard({
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        if (parsed.redo === 'f') parsed.redo = '';
         return {
           ...DEFAULT_SHORTCUTS,
           ...parsed,
