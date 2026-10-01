@@ -6,13 +6,11 @@ import { convertTextToMindMapRoot, deleteMindMapNodeAndDescendants } from '../ut
 import { performQuickExport } from '../utils/exporter';
 import LeftToolbar from './LeftToolbar';
 import BottomHud from './BottomHud';
-import HeaderAppMenu from './HeaderAppMenu';
 import { ContextMenu } from './ContextMenu';
 import TextEditorOverlay from './TextEditorOverlay';
 import { CanvasColorSampler } from './CanvasColorSampler';
 import WhiteboardModals from './WhiteboardModals';
 import { AiApiKeyPromptModal } from './AiApiKeyPromptModal';
-import UpdateNotificationToast from './UpdateNotificationToast';
 import { isNewVersionAvailable } from '../data/changelog';
 import { usePWA } from '../usePWA';
 import { useSettings } from '../hooks/useSettings';
@@ -420,16 +418,6 @@ export default function Whiteboard({
   const [markdownModalOpen, setMarkdownModalOpen] = useState(false);
   const [markdownText, setMarkdownText] = useState('');
   const [changelogModalOpen, setChangelogModalOpen] = useState(false);
-  const [isUpgradeNotice, setIsUpgradeNotice] = useState(false);
-  const [centralMenuOpen, setCentralMenuOpen] = useState(false);
-  const centralMenuRef = useRef<HTMLDivElement>(null);
-  const [menuContainerEl, setMenuContainerEl] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const el = document.getElementById('header-menu-container');
-    if (el) setMenuContainerEl(el);
-  }, []);
-
   // Consolidated Shape Tool (Photoshop-style multi-tool) state
   const [lastSelectedShape, setLastSelectedShape] = useState<'rect' | 'circle' | 'arrow' | 'line'>('rect');
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
@@ -447,27 +435,6 @@ export default function Whiteboard({
       window.removeEventListener('pointerdown', handleOutsidePointer, true);
     };
   }, [shapeMenuOpen]);
-
-  useEffect(() => {
-    if (!centralMenuOpen) return;
-    const handleOutsidePointer = (e: PointerEvent) => {
-      if (centralMenuRef.current && !centralMenuRef.current.contains(e.target as Node)) {
-        setCentralMenuOpen(false);
-      }
-    };
-    window.addEventListener('pointerdown', handleOutsidePointer, true);
-    return () => {
-      window.removeEventListener('pointerdown', handleOutsidePointer, true);
-    };
-  }, [centralMenuOpen]);
-
-  useEffect(() => {
-    const lastSeen = localStorage.getItem('app_last_seen_version');
-    if (isNewVersionAvailable(lastSeen)) {
-      setIsUpgradeNotice(true);
-      setChangelogModalOpen(true);
-    }
-  }, []);
 
   // Swatches Context Menu and UI state
   const [swatchMenuOpen, setSwatchMenuOpen] = useState(false);
@@ -1822,6 +1789,26 @@ export default function Whiteboard({
     }
   }, [startMindMapPresentationInternal, updateSelection, redraw, triggerToast]);
 
+  // Listen for actions triggered from the App shell header menu
+  useEffect(() => {
+    const handleTriggerExport = () => setExportModalOpen(true);
+    const handleTriggerQuickExport = () => handleQuickExport();
+    const handleTriggerClear = () => handleClearAction();
+    const handleTriggerMindMap = () => handleStartMindMapPresentation();
+
+    window.addEventListener('wb-trigger-export', handleTriggerExport);
+    window.addEventListener('wb-trigger-quick-export', handleTriggerQuickExport);
+    window.addEventListener('wb-trigger-clear', handleTriggerClear);
+    window.addEventListener('wb-trigger-mindmap-presentation', handleTriggerMindMap);
+
+    return () => {
+      window.removeEventListener('wb-trigger-export', handleTriggerExport);
+      window.removeEventListener('wb-trigger-quick-export', handleTriggerQuickExport);
+      window.removeEventListener('wb-trigger-clear', handleTriggerClear);
+      window.removeEventListener('wb-trigger-mindmap-presentation', handleTriggerMindMap);
+    };
+  }, [handleStartMindMapPresentation]);
+
   // ── Shape Resize Hook ──
   const {
     isResizingRef,
@@ -2138,7 +2125,6 @@ export default function Whiteboard({
       showInstallModal ||
       changelogModalOpen ||
       markdownModalOpen ||
-      centralMenuOpen ||
       clearConfirmOpen,
   });
 
@@ -2455,44 +2441,6 @@ export default function Whiteboard({
 
 
 
-      {/* Central App Menu Header Bar (In Header Strip via Portal) */}
-      <HeaderAppMenu
-        menuContainerEl={menuContainerEl}
-        centralMenuRef={centralMenuRef}
-        uiVisible={uiVisible}
-        centralMenuOpen={centralMenuOpen}
-        setCentralMenuOpen={setCentralMenuOpen}
-        themeMode={themeMode}
-        setThemeMode={setThemeMode}
-        isCinemaModeActive={isCinemaModeActive}
-        setSettingsModalOpen={setSettingsModalOpen}
-        setShortcutPanelOpen={setShortcutPanelOpen}
-        setShowInstallModal={setShowInstallModal}
-        isInstalled={isInstalled}
-        isInstallable={isInstallable}
-        setExportModalOpen={setExportModalOpen}
-        onQuickExport={handleQuickExport}
-        onOpenFile={triggerSmartOpenPicker}
-        onOpenVideo={onOpenVideo}
-        onOpenTimer={onOpenTimer}
-        recentTabsSubmenuOpen={recentTabsSubmenuOpen}
-        setRecentTabsSubmenuOpen={setRecentTabsSubmenuOpen}
-        closedTabs={closedTabs}
-        onReopenClosedTab={onReopenClosedTab}
-        onClearRecentTabs={onClearRecentTabs}
-        setUiVisible={setUiVisible}
-        triggerToast={triggerToast}
-        handleClearAction={handleClearAction}
-        setIsUpgradeNotice={setIsUpgradeNotice}
-        setChangelogModalOpen={setChangelogModalOpen}
-        updateAvailable={updateAvailable}
-        isCheckingUpdate={isCheckingUpdate}
-        onCheckForUpdate={checkForUpdate}
-        onApplyUpdate={applyUpdate}
-        onStartMindMapPresentation={() => handleStartMindMapPresentation()}
-        hasMindMap={strokesRef.current.some(s => s.type === 'text' && (s as TextStroke).isMindMap)}
-      />
-
       {/* Left Vertical Tool Palette (Photoshop-style) */}
       <LeftToolbar
         uiVisible={uiVisible}
@@ -2629,18 +2577,6 @@ export default function Whiteboard({
         canvasRef={canvasRef}
         activeColorRef={activeColorRef}
         strokeSize={strokeSize}
-        showInstallModal={showInstallModal}
-        setShowInstallModal={setShowInstallModal}
-        triggerInstall={triggerInstall}
-        isInstallable={isInstallable}
-        isInstalled={isInstalled}
-        isIOS={isIOS}
-        isOffline={isOffline}
-        settingsModalOpen={settingsModalOpen}
-        setSettingsModalOpen={setSettingsModalOpen}
-        changelogModalOpen={changelogModalOpen}
-        setChangelogModalOpen={setChangelogModalOpen}
-        isUpgradeNotice={isUpgradeNotice}
         clearConfirmOpen={clearConfirmOpen}
         setClearConfirmOpen={setClearConfirmOpen}
         pdfBookmarksModalOpen={pdfBookmarksModalOpen}
@@ -2650,11 +2586,6 @@ export default function Whiteboard({
         totalPages={pageLayouts.length}
         onJumpToPdfPage={handleJumpToPdfPage}
         triggerToast={triggerToast}
-        updateAvailable={updateAvailable}
-        isCheckingUpdate={isCheckingUpdate}
-        lastCheckedTime={lastCheckedTime}
-        onCheckForUpdate={checkForUpdate}
-        onApplyUpdate={applyUpdate}
       />
 
       {/* Google Gemini API Key Prompt Modal */}
@@ -2664,14 +2595,6 @@ export default function Whiteboard({
         onSave={submitApiKeyPrompt}
         nodeTitle={pendingNodeTitle}
         initialKey={settings.geminiApiKey || ''}
-      />
-
-      {/* Floating Auto-Update Action Notification Toast Banner */}
-      <UpdateNotificationToast
-        show={updateAvailable && !updateDismissed}
-        onUpdate={applyUpdate}
-        onDismiss={dismissUpdate}
-        isChecking={isCheckingUpdate}
       />
 
       {/* Context Menu Overlay */}

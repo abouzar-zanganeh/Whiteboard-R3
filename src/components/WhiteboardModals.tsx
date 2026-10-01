@@ -4,10 +4,6 @@ import { Stroke, Shortcuts, UndoRedoCommand } from '../types';
 import { importMarkdownToMindMap } from '../utils/mindmap';
 import { PdfOutlineItem } from '../utils/pdfOutline';
 import ExportModal from './ExportModal';
-import InstallPwaModal from './InstallPwaModal';
-import SettingsModal from './SettingsModal';
-import ShortcutsModal from './ShortcutsModal';
-import ChangelogModal from './ChangelogModal';
 import { ClearCanvasModal } from './ContextMenu';
 import { PdfBookmarksModal } from './PdfBookmarksModal';
 
@@ -24,12 +20,12 @@ export interface WhiteboardModalsProps {
   onResetColors?: () => void;
 
   // Shortcuts modal
-  shortcutPanelOpen: boolean;
-  onCloseShortcutPanel: () => void;
-  shortcuts: Shortcuts;
-  setShortcuts: React.Dispatch<React.SetStateAction<Shortcuts>>;
-  recordingAction: keyof Shortcuts | null;
-  setRecordingAction: (action: keyof Shortcuts | null) => void;
+  shortcutPanelOpen?: boolean;
+  onCloseShortcutPanel?: () => void;
+  shortcuts?: Shortcuts;
+  setShortcuts?: React.Dispatch<React.SetStateAction<Shortcuts>>;
+  recordingAction?: keyof Shortcuts | null;
+  setRecordingAction?: (action: keyof Shortcuts | null) => void;
 
   // Export modal
   exportModalOpen: boolean;
@@ -56,22 +52,22 @@ export interface WhiteboardModalsProps {
   strokeSize: number;
 
   // PWA install modal
-  showInstallModal: boolean;
-  setShowInstallModal: (open: boolean) => void;
-  triggerInstall: () => void;
-  isInstallable: boolean;
-  isInstalled: boolean;
-  isIOS: boolean;
-  isOffline: boolean;
+  showInstallModal?: boolean;
+  setShowInstallModal?: (open: boolean) => void;
+  triggerInstall?: () => void;
+  isInstallable?: boolean;
+  isInstalled?: boolean;
+  isIOS?: boolean;
+  isOffline?: boolean;
 
   // Settings modal
-  settingsModalOpen: boolean;
-  setSettingsModalOpen: (open: boolean) => void;
+  settingsModalOpen?: boolean;
+  setSettingsModalOpen?: (open: boolean) => void;
 
   // Changelog modal
-  changelogModalOpen: boolean;
-  setChangelogModalOpen: (open: boolean) => void;
-  isUpgradeNotice: boolean;
+  changelogModalOpen?: boolean;
+  setChangelogModalOpen?: (open: boolean) => void;
+  isUpgradeNotice?: boolean;
 
   // Clear canvas modal
   clearConfirmOpen: boolean;
@@ -277,18 +273,6 @@ export default function WhiteboardModals({
         className="fixed opacity-0 pointer-events-none w-0 h-0"
       />
 
-      {/* ── Shortcut Editing Panel Overlay & Modal ── */}
-      <ShortcutsModal
-        isOpen={shortcutPanelOpen}
-        onClose={onCloseShortcutPanel}
-        shortcuts={shortcuts}
-        setShortcuts={setShortcuts}
-        recordingAction={recordingAction}
-        setRecordingAction={setRecordingAction}
-        swatches={swatches}
-        triggerToast={triggerToast}
-      />
-
       {/* ── Import & Export Center dialog ── */}
       <ExportModal
         isOpen={exportModalOpen}
@@ -353,36 +337,6 @@ export default function WhiteboardModals({
             triggerToast('Could not parse Markdown outline.');
           }
         }}
-      />
-
-      {/* Install PWA Modal */}
-      <InstallPwaModal
-        isOpen={showInstallModal}
-        onClose={() => setShowInstallModal(false)}
-        onInstall={triggerInstall}
-        isInstallable={isInstallable}
-        isInstalled={isInstalled}
-        isIOS={isIOS}
-        isOffline={isOffline}
-      />
-
-      {/* App Preferences Settings Modal */}
-      <SettingsModal
-        isOpen={settingsModalOpen}
-        onClose={() => setSettingsModalOpen(false)}
-        onToast={triggerToast}
-        updateAvailable={updateAvailable}
-        isCheckingUpdate={isCheckingUpdate}
-        lastCheckedTime={lastCheckedTime}
-        onCheckForUpdate={onCheckForUpdate}
-        onApplyUpdate={onApplyUpdate}
-      />
-
-      {/* Semantic Versioning Changelog Modal */}
-      <ChangelogModal
-        isOpen={changelogModalOpen}
-        onClose={() => setChangelogModalOpen(false)}
-        isUpgradeNotification={isUpgradeNotice}
       />
 
       {/* Custom Clear Confirmation Dialog */}

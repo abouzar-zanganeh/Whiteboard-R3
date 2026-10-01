@@ -34,8 +34,8 @@ export interface ClosedTabItem {
 }
 
 export interface HeaderAppMenuProps {
-  menuContainerEl: HTMLElement | null;
-  centralMenuRef: React.RefObject<HTMLDivElement | null>;
+  menuContainerEl?: HTMLElement | null;
+  centralMenuRef?: React.RefObject<HTMLDivElement | null>;
   uiVisible: boolean;
   centralMenuOpen: boolean;
   setCentralMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -106,17 +106,29 @@ export const HeaderAppMenu: React.FC<HeaderAppMenuProps> = ({
   hasMindMap = false,
   isCinemaModeActive = false,
 }) => {
-  return (
-    <>
-      {/* Central App Menu Header Bar (In Header Strip via Portal) */}
-      {menuContainerEl &&
-        createPortal(
-          <div
-            ref={centralMenuRef}
-            className={`relative z-[220] transition-all duration-300 ease-in-out ${
-              uiVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-            }`}
-          >
+  const internalRef = React.useRef<HTMLDivElement>(null);
+  const effectiveMenuRef = centralMenuRef || internalRef;
+
+  React.useEffect(() => {
+    if (!centralMenuOpen) return;
+    const handleOutsidePointer = (e: PointerEvent) => {
+      if (effectiveMenuRef.current && !effectiveMenuRef.current.contains(e.target as Node)) {
+        setCentralMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutsidePointer, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointer, true);
+    };
+  }, [centralMenuOpen, effectiveMenuRef, setCentralMenuOpen]);
+
+  const menuContent = (
+    <div
+      ref={effectiveMenuRef}
+      className={`relative z-[220] transition-all duration-300 ease-in-out ${
+        uiVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+      }`}
+    >
             <div className="relative">
               <button
                 onClick={() => setCentralMenuOpen(prev => !prev)}
@@ -569,11 +581,10 @@ export const HeaderAppMenu: React.FC<HeaderAppMenuProps> = ({
                 </div>
               )}
             </div>
-          </div>,
-          menuContainerEl
-        )}
-    </>
+          </div>
   );
+
+  return menuContainerEl ? createPortal(menuContent, menuContainerEl) : menuContent;
 };
 
 export default HeaderAppMenu;

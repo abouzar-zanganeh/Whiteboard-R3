@@ -13,11 +13,28 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.0';
-export const CURRENT_BUILD = 290;
-export const CURRENT_BUILD_NUMBER = 290;
+export const CURRENT_VERSION = '4.1.1';
+export const CURRENT_BUILD = 292;
+export const CURRENT_BUILD_NUMBER = 292;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.1',
+    build: 292,
+    date: '2026-10-01',
+    title: 'Persistent Header Navigation & App Shell Alignment',
+    type: 'patch',
+    highlights: [
+      'Pinned app header menu persistently across all tab types, resolving disappearance on the Timer & Stopwatch tab.',
+      'Hoisted global application dialogs (Settings, Shortcuts, Changelog, and PWA Install) to the application shell.',
+      'Enabled global keyboard shortcuts (Shift+T, Shift+H, ?) across all views.'
+    ],
+    changes: [
+      { type: 'fix', description: 'Ensure header hamburger menu and title label remain visible and functional on the Timer tab.' },
+      { type: 'improvement', description: 'Decouple app-wide header menu and settings modals from whiteboard canvas lifecycle.' },
+      { type: 'improvement', description: 'Make export and clear actions context-aware across different tab types.' }
+    ]
+  },
   {
     version: '4.1.0',
     build: 290,

@@ -4,7 +4,7 @@ import { LoadingProgress } from './components/LoadingProgress';
 import { get, set, del } from 'idb-keyval';
 import { v4 as uuidv4 } from 'uuid';
 import { Plus, X, ChevronLeft, ChevronRight, Video, FileText, Timer as TimerIcon } from 'lucide-react';
-import { Stroke, ClosedTab, ViewportState } from './types';
+import { Stroke, ClosedTab, ViewportState, TextStroke, Shortcuts } from './types';
 import { useTabReorder } from './hooks/useTabReorder';
 import { useSmoothWheelScroll } from './hooks/useSmoothWheelScroll';
 import { removeTabHistory } from './hooks/useHistory';
@@ -17,6 +17,16 @@ import { OpenVideoModal } from './components/OpenVideoModal';
 import { useTimerManager } from './hooks/useTimerManager';
 import { TimerTab } from './components/TimerTab';
 import { TimerFloatingWidget } from './components/TimerFloatingWidget';
+import HeaderAppMenu from './components/HeaderAppMenu';
+import SettingsModal from './components/SettingsModal';
+import ShortcutsModal from './components/ShortcutsModal';
+import ChangelogModal from './components/ChangelogModal';
+import InstallPwaModal from './components/InstallPwaModal';
+import UpdateNotificationToast from './components/UpdateNotificationToast';
+import { usePWA } from './usePWA';
+import { useTheme } from './hooks/useTheme';
+import { DEFAULT_SHORTCUTS } from './hooks/useKeyboardShortcuts';
+import { isNewVersionAvailable } from './data/changelog';
 
 export interface Tab {
   id: string;
@@ -46,7 +56,92 @@ export default function App() {
   const [initialViewport, setInitialViewport] = useState<ViewportState | undefined>(undefined);
   const [loadingTab, setLoadingTab] = useState(false);
   const [openVideoModalOpen, setOpenVideoModalOpen] = useState(false);
-  const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
+  // Theme management & reactivity
+  const { themeMode, setThemeMode, resolvedDark, swatches } = useTheme();
+  const isDark = resolvedDark;
+
+  // PWA & update management
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isOffline,
+    showInstallModal,
+    setShowInstallModal,
+    triggerInstall,
+    updateAvailable,
+    isCheckingUpdate,
+    updateDismissed,
+    lastCheckedTime,
+    checkForUpdate,
+    applyUpdate,
+    dismissUpdate,
+  } = usePWA();
+
+  // App-Wide Header Menu & Modal States
+  const [centralMenuOpen, setCentralMenuOpen] = useState(false);
+  const [recentTabsSubmenuOpen, setRecentTabsSubmenuOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [shortcutPanelOpen, setShortcutPanelOpen] = useState(false);
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
+  const [isUpgradeNotice, setIsUpgradeNotice] = useState(false);
+  const [recordingAction, setRecordingAction] = useState<keyof Shortcuts | null>(null);
+  const [shortcuts, setShortcuts] = useState<Shortcuts>(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('wb-shortcuts') : null;
+    if (saved) {
+      try {
+        return { ...DEFAULT_SHORTCUTS, ...JSON.parse(saved) };
+      } catch (e) {}
+    }
+    return { ...DEFAULT_SHORTCUTS };
+  });
+
+  // Global Toast Notifications
+  const [toastMsg, setToastMsg] = useState('');
+  const [showToast, setShowToast] = useState(false);
+  const toastTimerRef = useRef<NodeJS.Timeout | number | null>(null);
+
+  const triggerToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setShowToast(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setShowToast(false), 3000);
+  }, []);
+
+  // Check for app version updates
+  useEffect(() => {
+    const lastSeen = localStorage.getItem('app_last_seen_version');
+    if (isNewVersionAvailable(lastSeen)) {
+      setIsUpgradeNotice(true);
+      setChangelogModalOpen(true);
+    }
+  }, []);
+
+  // Listen for global modal open and toast events
+  useEffect(() => {
+    const handleOpenShortcuts = () => setShortcutPanelOpen(true);
+    const handleOpenSettings = () => setSettingsModalOpen(true);
+    const handleOpenChangelog = () => setChangelogModalOpen(true);
+    const handleToastEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{ message?: string }>;
+      if (customEvent.detail?.message) {
+        triggerToast(customEvent.detail.message);
+      }
+    };
+
+    window.addEventListener('wb-open-shortcuts', handleOpenShortcuts);
+    window.addEventListener('wb-open-settings', handleOpenSettings);
+    window.addEventListener('wb-open-changelog', handleOpenChangelog);
+    window.addEventListener('wb-toast', handleToastEvent);
+
+    return () => {
+      window.removeEventListener('wb-open-shortcuts', handleOpenShortcuts);
+      window.removeEventListener('wb-open-settings', handleOpenSettings);
+      window.removeEventListener('wb-open-changelog', handleOpenChangelog);
+      window.removeEventListener('wb-toast', handleToastEvent);
+    };
+  }, [triggerToast]);
 
   // Single Source of Truth for Timer & Stopwatch Suite
   const timerManager = useTimerManager();
@@ -214,6 +309,43 @@ export default function App() {
       window.removeEventListener('wb-open-timer', handleOpenTimerEvent);
     };
   }, [handleOpenTimer]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+
+      // Shift+H: toggle UI visibility
+      if (e.shiftKey && (e.key === 'H' || e.key === 'h')) {
+        e.preventDefault();
+        setUiVisible(prev => {
+          const next = !prev;
+          triggerToast(next ? 'Toolbars visible' : 'Toolbars hidden (Press Shift+H to restore)');
+          return next;
+        });
+        return;
+      }
+
+      // Shift+T: switch to or open singleton Timer tab
+      if (e.shiftKey && (e.key === 'T' || e.key === 't')) {
+        e.preventDefault();
+        handleOpenTimer();
+        return;
+      }
+
+      // ?: open shortcuts modal
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setShortcutPanelOpen(true);
+        return;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleOpenTimer, triggerToast]);
 
   useEffect(() => {
     if (!activeTabId) return;
@@ -773,7 +905,98 @@ export default function App() {
         <div 
           id="header-menu-container" 
           className="flex items-center px-3 shrink-0 bg-[#F7F7F5] dark:bg-[#1C1C1E]"
-        />
+        >
+          <HeaderAppMenu
+            uiVisible={uiVisible}
+            centralMenuOpen={centralMenuOpen}
+            setCentralMenuOpen={setCentralMenuOpen}
+            themeMode={themeMode}
+            setThemeMode={setThemeMode}
+            setSettingsModalOpen={setSettingsModalOpen}
+            setShortcutPanelOpen={setShortcutPanelOpen}
+            setShowInstallModal={setShowInstallModal}
+            isInstalled={isInstalled}
+            isInstallable={isInstallable}
+            setExportModalOpen={(open) => {
+              if (open) {
+                const activeTab = tabs.find(t => t.id === activeTabId);
+                if (activeTab?.isTimer) {
+                  triggerToast('Switch to a whiteboard canvas to export');
+                } else {
+                  window.dispatchEvent(new CustomEvent('wb-trigger-export'));
+                }
+              }
+            }}
+            onQuickExport={() => {
+              const activeTab = tabs.find(t => t.id === activeTabId);
+              if (activeTab?.isTimer) {
+                triggerToast('Switch to a whiteboard canvas to export');
+              } else {
+                window.dispatchEvent(new CustomEvent('wb-trigger-quick-export'));
+              }
+            }}
+            recentTabsSubmenuOpen={recentTabsSubmenuOpen}
+            setRecentTabsSubmenuOpen={setRecentTabsSubmenuOpen}
+            closedTabs={closedTabs}
+            onReopenClosedTab={handleReopenClosedTab}
+            onClearRecentTabs={handleClearRecentTabs}
+            setUiVisible={setUiVisible}
+            triggerToast={triggerToast}
+            handleClearAction={() => {
+              const activeTab = tabs.find(t => t.id === activeTabId);
+              if (activeTab?.isTimer) {
+                triggerToast('Switch to a whiteboard canvas to clear');
+              } else {
+                window.dispatchEvent(new CustomEvent('wb-trigger-clear'));
+              }
+            }}
+            setIsUpgradeNotice={setIsUpgradeNotice}
+            setChangelogModalOpen={setChangelogModalOpen}
+            updateAvailable={updateAvailable}
+            isCheckingUpdate={isCheckingUpdate}
+            onCheckForUpdate={checkForUpdate}
+            onApplyUpdate={applyUpdate}
+            onOpenFile={() => {
+              const input = document.createElement('input');
+              input.type = 'file';
+              input.accept = '.pdf,video/*,.mp4,.webm,.mov,.m4v,.mkv,audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.weba,.opus,image/*';
+              input.onchange = async (e) => {
+                const file = (e.target as HTMLInputElement).files?.[0];
+                if (file) {
+                  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                    const { ingestPdfFile } = await import('./utils/pdfImport');
+                    try {
+                      await ingestPdfFile(file);
+                    } catch (error) {
+                      console.error("Failed to import PDF:", error);
+                      triggerToast("Failed to import PDF");
+                    }
+                  } else if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.name)) {
+                    try {
+                      await ingestVideoFile(file);
+                    } catch (error) {
+                      console.error("Failed to import Video:", error);
+                      triggerToast("Failed to import Video");
+                    }
+                  }
+                }
+              };
+              input.click();
+            }}
+            onOpenVideo={() => setOpenVideoModalOpen(true)}
+            onOpenTimer={handleOpenTimer}
+            onStartMindMapPresentation={() => {
+              const activeTab = tabs.find(t => t.id === activeTabId);
+              if (activeTab?.isTimer) {
+                triggerToast('Mind Map presentation is available on canvas tabs');
+              } else {
+                window.dispatchEvent(new CustomEvent('wb-trigger-mindmap-presentation'));
+              }
+            }}
+            hasMindMap={Boolean(activeTabId && (strokesCacheRef.current[activeTabId] || initialStrokes).some(s => s.type === 'text' && (s as TextStroke).isMindMap))}
+            isCinemaModeActive={false}
+          />
+        </div>
       </div>
       <div className="flex-1 relative min-h-0 overflow-hidden">
         <LoadingProgress
@@ -836,6 +1059,62 @@ export default function App() {
         }}
         isDark={isDark}
       />
+
+      {/* App-Wide Modals */}
+      <SettingsModal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        onToast={triggerToast}
+        updateAvailable={updateAvailable}
+        isCheckingUpdate={isCheckingUpdate}
+        lastCheckedTime={lastCheckedTime}
+        onCheckForUpdate={checkForUpdate}
+        onApplyUpdate={applyUpdate}
+      />
+
+      <ShortcutsModal
+        isOpen={shortcutPanelOpen}
+        onClose={() => setShortcutPanelOpen(false)}
+        shortcuts={shortcuts}
+        setShortcuts={setShortcuts}
+        recordingAction={recordingAction}
+        setRecordingAction={setRecordingAction}
+        swatches={swatches}
+        triggerToast={triggerToast}
+      />
+
+      <ChangelogModal
+        isOpen={changelogModalOpen}
+        onClose={() => setChangelogModalOpen(false)}
+        isUpgradeNotification={isUpgradeNotice}
+      />
+
+      <InstallPwaModal
+        isOpen={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        onInstall={triggerInstall}
+        isInstallable={isInstallable}
+        isInstalled={isInstalled}
+        isIOS={isIOS}
+        isOffline={isOffline}
+      />
+
+      {/* Floating Auto-Update Action Notification Toast Banner */}
+      <UpdateNotificationToast
+        show={updateAvailable && !updateDismissed}
+        onUpdate={applyUpdate}
+        onDismiss={dismissUpdate}
+        isChecking={isCheckingUpdate}
+      />
+
+      {/* Global Toast Alert */}
+      <div
+        className={`fixed bottom-24 left-1/2 -translate-x-1/2 bg-gray-800/90 dark:bg-white/95 text-white dark:text-gray-900 font-semibold text-xs py-2 px-5 rounded-full shadow-lg border border-gray-700/50 dark:border-white/20 z-[999] pointer-events-none transition-all duration-200 ${
+          showToast ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+        }`}
+      >
+        {toastMsg}
+      </div>
     </div>
   );
 }
