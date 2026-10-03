@@ -13,11 +13,30 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.4';
-export const CURRENT_BUILD = 306;
-export const CURRENT_BUILD_NUMBER = 306;
+export const CURRENT_VERSION = '4.1.5';
+export const CURRENT_BUILD = 308;
+export const CURRENT_BUILD_NUMBER = 308;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.5',
+    build: 308,
+    date: '2026-10-03',
+    title: 'Color System Unified Across All Drawing & Text Tools',
+    type: 'patch',
+    highlights: [
+      'Unified the active color state across Pen, Text, Lines, Arrows, and Shapes (both hollow and filled).',
+      'Preserved the active color across tool selections, eliminating per-tool hardcoded color overrides.',
+      'Synchronized eyedropper sampled colors directly across all vector drawing and text tools.',
+      'Normalized active swatch color matching in bottom HUD for case-insensitive hex comparison.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Color System Unified: active drawing color acts as a single source of truth across all tools.' },
+      { type: 'fix', description: 'Remove per-tool color resets in tool selection handler that previously forced Pen to blue and shapes/text to black.' },
+      { type: 'fix', description: 'Synchronize initial text creation color with the active color reference when clicking to type on canvas.' },
+      { type: 'improvement', description: 'Ensure case-insensitive color comparison for active palette swatch highlighting.' }
+    ]
+  },
   {
     version: '4.1.4',
     build: 304,

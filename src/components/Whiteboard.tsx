@@ -195,6 +195,7 @@ export default function Whiteboard({
 
   useEffect(() => {
     activeColorRef.current = activeColor;
+    textCurrentColorRef.current = activeColor;
   }, [activeColor]);
 
   useEffect(() => {
@@ -1326,23 +1327,6 @@ export default function Whiteboard({
     if (tool === 'rect' || tool === 'circle' || tool === 'arrow' || tool === 'line') {
       setLastSelectedShape(tool);
     }
-    if (tool === 'pen') {
-      const blueColor = swatches.find(c => c.toUpperCase() === '#3B82F6') || swatches[3] || '#3B82F6';
-      setActiveColor(blueColor);
-      activeColorRef.current = blueColor;
-    } else if (
-      tool === 'text' ||
-      tool === 'line' ||
-      tool === 'rect' ||
-      tool === 'circle' ||
-      tool === 'arrow' ||
-      tool === 'mindmap'
-    ) {
-      const defaultTextColor = swatches[0] || (resolvedDarkRef.current ? '#F0F0EE' : '#1A1A1A');
-      setActiveColor(defaultTextColor);
-      activeColorRef.current = defaultTextColor;
-      textCurrentColorRef.current = defaultTextColor;
-    }
     updateSelection([]);
     redraw();
   };
@@ -1999,6 +1983,7 @@ export default function Whiteboard({
     // 1. Update active stroke color & ref
     setActiveColor(pickedColor);
     activeColorRef.current = pickedColor;
+    textCurrentColorRef.current = pickedColor;
     setActiveSwatchIdx(targetIdx);
 
     // 2. Update active palette swatch & persistent storage
@@ -2061,6 +2046,7 @@ export default function Whiteboard({
     const defaultColor = defaults[0] || '#1A1A1A';
     setActiveColor(defaultColor);
     activeColorRef.current = defaultColor;
+    textCurrentColorRef.current = defaultColor;
     setActiveSwatchIdx(0);
     applyColorToSelected(defaultColor);
     triggerToast('Reset color palette to defaults');
@@ -2150,6 +2136,7 @@ export default function Whiteboard({
   const handleSelectColor = (color: string, index?: number) => {
     setActiveColor(color);
     activeColorRef.current = color;
+    textCurrentColorRef.current = color;
     if (typeof index === 'number') {
       setActiveSwatchIdx(index);
     } else {

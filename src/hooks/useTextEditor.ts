@@ -393,7 +393,7 @@ export const useTextEditor = ({
       previousTextRef.current = '';
     }
 
-    const defaultTextColor = swatches[0] || '#1A1A1A';
+    const defaultTextColor = activeColorRef.current || activeColor || swatches[0] || '#1A1A1A';
     textCurrentColorRef.current = defaultTextColor;
     setActiveColor(defaultTextColor);
 
