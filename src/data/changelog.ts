@@ -13,11 +13,42 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.5';
-export const CURRENT_BUILD = 308;
-export const CURRENT_BUILD_NUMBER = 308;
+export const CURRENT_VERSION = '4.1.7';
+export const CURRENT_BUILD = 313;
+export const CURRENT_BUILD_NUMBER = 313;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.7',
+    build: 312,
+    date: '2026-10-03',
+    title: 'Reactive Keyboard Shortcut Synchronization',
+    type: 'patch',
+    highlights: [
+      'Eliminated state duplication between top-level modals and canvas components, restoring Single Source of Truth for keyboard shortcuts.',
+      'Allowed customized shortcuts in the shortcut modal to take effect immediately without requiring a browser page refresh.',
+      'Enhanced cross-tab and cross-window shortcut synchronization with reactive storage event listeners.'
+    ],
+    changes: [
+      { type: 'fix', description: 'Lifted whiteboard shortcut state to App.tsx and removed stale local state in Whiteboard.tsx, enabling instantaneous updates.' },
+      { type: 'improvement', description: 'Synchronized LeftToolbar tooltip hotkey badges with live shortcut modifications in real time.' }
+    ]
+  },
+  {
+    version: '4.1.6',
+    build: 310,
+    date: '2026-10-03',
+    title: 'Default Drawing Color Aligned to Adaptive First Swatch',
+    type: 'patch',
+    highlights: [
+      'Changed the initial drawing color on board load from palette blue to the first swatch.',
+      'Ensured the default color dynamically adapts to the application color scheme in both light mode (deep black) and dark mode (contrast white).',
+      'Synchronized the active swatch indicator ring to highlight swatch 0 on initial launch.'
+    ],
+    changes: [
+      { type: 'fix', description: 'Initialize active drawing color and active swatch index to the primary adaptive contrast swatch (index 0).' }
+    ]
+  },
   {
     version: '4.1.5',
     build: 308,
@@ -1820,4 +1851,9 @@ export const CHANGELOG: ChangelogRelease[] = [
 export function isNewVersionAvailable(lastSeenVersion: string | null): boolean {
   if (!lastSeenVersion) return true;
   return lastSeenVersion !== CURRENT_VERSION;
+}
+
+export function isNewBuildAvailable(lastSeenBuild: number | null): boolean {
+  if (lastSeenBuild === null || lastSeenBuild === undefined) return true;
+  return lastSeenBuild !== CURRENT_BUILD;
 }

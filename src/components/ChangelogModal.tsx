@@ -64,6 +64,7 @@ export default function ChangelogModal({
 
   const handleDismiss = () => {
     localStorage.setItem('app_last_seen_version', CURRENT_VERSION);
+    localStorage.setItem('app_last_seen_build', String(CURRENT_BUILD));
     onClose();
   };
 

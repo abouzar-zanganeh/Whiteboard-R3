@@ -26,6 +26,49 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   fullscreen: 'Shift+F',
 };
 
+export const loadSavedShortcuts = (): Shortcuts => {
+  const SHORTCUTS_VER = 'v5_defaults';
+  if (typeof window === 'undefined') return { ...DEFAULT_SHORTCUTS };
+
+  try {
+    const savedVer = localStorage.getItem('wb-shortcuts-version');
+    if (savedVer !== SHORTCUTS_VER) {
+      localStorage.setItem('wb-shortcuts-version', SHORTCUTS_VER);
+      const saved = localStorage.getItem('wb-shortcuts');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const migrated: Shortcuts = {
+          ...DEFAULT_SHORTCUTS,
+          ...parsed,
+          redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
+          fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
+          eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
+        };
+        localStorage.setItem('wb-shortcuts', JSON.stringify(migrated));
+        return migrated;
+      }
+      localStorage.setItem('wb-shortcuts', JSON.stringify(DEFAULT_SHORTCUTS));
+      return { ...DEFAULT_SHORTCUTS };
+    }
+
+    const saved = localStorage.getItem('wb-shortcuts');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return {
+        ...DEFAULT_SHORTCUTS,
+        ...parsed,
+        redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
+        fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
+        eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
+      };
+    }
+  } catch (e) {
+    console.error('Failed to parse saved shortcuts', e);
+  }
+
+  return { ...DEFAULT_SHORTCUTS };
+};
+
 export const scActions: { key: keyof Shortcuts; label: string }[] = [
   { key: 'pen', label: 'Pen / Pencil' },
   { key: 'line', label: 'Line' },

@@ -634,6 +634,7 @@ export default function ShortcutsModal({
     const updated = { ...shortcuts, [recordingAction]: keyLabel };
     setShortcuts(updated);
     localStorage.setItem('wb-shortcuts', JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('wb-shortcuts-updated', { detail: updated }));
     setRecordingAction(null);
     triggerToast('Shortcut updated successfully');
   };
@@ -674,6 +675,7 @@ export default function ShortcutsModal({
               onClick={() => {
                 setShortcuts({ ...DEFAULT_SHORTCUTS });
                 localStorage.setItem('wb-shortcuts', JSON.stringify(DEFAULT_SHORTCUTS));
+                window.dispatchEvent(new CustomEvent('wb-shortcuts-updated', { detail: DEFAULT_SHORTCUTS }));
                 triggerToast('Reset shortcuts to defaults');
               }}
               title="Reset customizable tool keys to factory defaults"
@@ -770,6 +772,7 @@ export default function ShortcutsModal({
                                 const updated = { ...shortcuts, [item.customKey!]: '' };
                                 setShortcuts(updated);
                                 localStorage.setItem('wb-shortcuts', JSON.stringify(updated));
+                                window.dispatchEvent(new CustomEvent('wb-shortcuts-updated', { detail: updated }));
                                 triggerToast(`Cleared shortcut for ${item.name}`);
                               }}
                               className="text-neutral-400 hover:text-red-500 p-1 text-xs"
@@ -887,6 +890,7 @@ export default function ShortcutsModal({
                                       const updated = { ...shortcuts, [action.key]: '' };
                                       setShortcuts(updated);
                                       localStorage.setItem('wb-shortcuts', JSON.stringify(updated));
+                                      window.dispatchEvent(new CustomEvent('wb-shortcuts-updated', { detail: updated }));
                                       triggerToast(`Cleared shortcut for ${action.label}`);
                                     }}
                                     className="text-neutral-400 hover:text-red-500 p-0.5 text-xs transition-colors"

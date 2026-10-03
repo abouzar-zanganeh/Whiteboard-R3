@@ -96,6 +96,11 @@ export interface WhiteboardProps {
   onUiVisibleChange?: (visible: boolean | ((prev: boolean) => boolean)) => void;
   onOpenVideo?: () => void;
   onOpenTimer?: () => void;
+  shortcuts?: Shortcuts;
+  shortcutPanelOpen?: boolean;
+  onOpenShortcutPanel?: () => void;
+  onCloseShortcutPanel?: () => void;
+  isExternalModalOpen?: boolean;
 }
 
 export default function Whiteboard({
@@ -117,6 +122,11 @@ export default function Whiteboard({
   onUiVisibleChange,
   onOpenVideo,
   onOpenTimer,
+  shortcuts: propShortcuts,
+  shortcutPanelOpen: propShortcutPanelOpen = false,
+  onOpenShortcutPanel,
+  onCloseShortcutPanel,
+  isExternalModalOpen = false,
 }: WhiteboardProps) {
   const [recentTabsSubmenuOpen, setRecentTabsSubmenuOpen] = useState(false);
   const {
@@ -181,16 +191,17 @@ export default function Whiteboard({
     stableRedrawRef.current();
   }, []);
 
-  const [activeColor, setActiveColor] = useState<string>(() => (isVideo ? DEFAULT_DARK_SWATCHES[0] : '#3B82F6'));
+  const [activeColor, setActiveColor] = useState<string>(() =>
+    swatches && swatches[0]
+      ? swatches[0]
+      : (isVideo || resolvedDark)
+      ? DEFAULT_DARK_SWATCHES[0]
+      : DEFAULT_LIGHT_SWATCHES[0]
+  );
   const activeColorRef = useRef(activeColor);
   const textCurrentColorRef = useRef<string>(activeColor);
 
-  const [activeSwatchIdx, setActiveSwatchIdx] = useState<number>(() => {
-    const initCol = isVideo ? DEFAULT_DARK_SWATCHES[0] : '#3B82F6';
-    const initSwatches = isVideo ? DEFAULT_DARK_SWATCHES : DEFAULT_LIGHT_SWATCHES;
-    const idx = initSwatches.findIndex(c => c.toLowerCase() === initCol.toLowerCase());
-    return idx !== -1 ? idx : 0;
-  });
+  const [activeSwatchIdx, setActiveSwatchIdx] = useState<number>(0);
   const activeSwatchIdxRef = useRef(activeSwatchIdx);
 
   useEffect(() => {
@@ -501,51 +512,23 @@ export default function Whiteboard({
     canvasRef,
   });
 
-  // Modals & Popups
-  const [shortcuts, setShortcuts] = useState<Shortcuts>(() => {
-    const SHORTCUTS_VER = 'v5_defaults';
-    const savedVer = localStorage.getItem('wb-shortcuts-version');
-    if (savedVer !== SHORTCUTS_VER) {
-      localStorage.setItem('wb-shortcuts-version', SHORTCUTS_VER);
-      const saved = localStorage.getItem('wb-shortcuts');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          const migrated: Shortcuts = {
-            ...DEFAULT_SHORTCUTS,
-            ...parsed,
-            redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
-            fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
-            eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
-          };
-          localStorage.setItem('wb-shortcuts', JSON.stringify(migrated));
-          return migrated;
-        } catch (e) {
-          console.error('Failed to parse saved shortcuts during migration', e);
+  // Modals & Popups (Adheres to SSOT from App level)
+  const shortcuts = propShortcuts ?? DEFAULT_SHORTCUTS;
+  const shortcutPanelOpen = propShortcutPanelOpen;
+  const setShortcutPanelOpen = useCallback(
+    (open: boolean) => {
+      if (open) {
+        if (onOpenShortcutPanel) {
+          onOpenShortcutPanel();
+        } else {
+          window.dispatchEvent(new CustomEvent('wb-open-shortcuts'));
         }
+      } else {
+        onCloseShortcutPanel?.();
       }
-      localStorage.setItem('wb-shortcuts', JSON.stringify(DEFAULT_SHORTCUTS));
-      return { ...DEFAULT_SHORTCUTS };
-    }
-    const saved = localStorage.getItem('wb-shortcuts');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return {
-          ...DEFAULT_SHORTCUTS,
-          ...parsed,
-          redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
-          fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
-          eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
-        };
-      } catch (e) {
-        console.error('Failed to parse saved shortcuts', e);
-      }
-    }
-    return { ...DEFAULT_SHORTCUTS };
-  });
-  const [shortcutPanelOpen, setShortcutPanelOpen] = useState(false);
-  const [recordingAction, setRecordingAction] = useState<keyof Shortcuts | null>(null);
+    },
+    [onOpenShortcutPanel, onCloseShortcutPanel]
+  );
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [internalUiVisible, setInternalUiVisible] = useState(true);
@@ -1160,7 +1143,6 @@ export default function Whiteboard({
 
   const closeShortcutPanel = () => {
     setShortcutPanelOpen(false);
-    setRecordingAction(null);
   };
 
   // ── Window Resize ──
@@ -2124,6 +2106,7 @@ export default function Whiteboard({
     isModalOpen:
       isSamplingColor ||
       shortcutPanelOpen ||
+      isExternalModalOpen ||
       pdfBookmarksModalOpen ||
       settingsModalOpen ||
       exportModalOpen ||
@@ -2558,9 +2541,6 @@ export default function Whiteboard({
         shortcutPanelOpen={shortcutPanelOpen}
         onCloseShortcutPanel={closeShortcutPanel}
         shortcuts={shortcuts}
-        setShortcuts={setShortcuts}
-        recordingAction={recordingAction}
-        setRecordingAction={setRecordingAction}
         exportModalOpen={exportModalOpen}
         setExportModalOpen={setExportModalOpen}
         strokesRef={strokesRef}

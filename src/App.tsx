@@ -25,8 +25,8 @@ import InstallPwaModal from './components/InstallPwaModal';
 import UpdateNotificationToast from './components/UpdateNotificationToast';
 import { usePWA } from './usePWA';
 import { useTheme } from './hooks/useTheme';
-import { DEFAULT_SHORTCUTS } from './hooks/useKeyboardShortcuts';
-import { isNewVersionAvailable } from './data/changelog';
+import { loadSavedShortcuts } from './hooks/useKeyboardShortcuts';
+import { isNewVersionAvailable, isNewBuildAvailable, CURRENT_VERSION, CURRENT_BUILD } from './data/changelog';
 
 export interface Tab {
   id: string;
@@ -87,40 +87,38 @@ export default function App() {
   const [changelogModalOpen, setChangelogModalOpen] = useState(false);
   const [isUpgradeNotice, setIsUpgradeNotice] = useState(false);
   const [recordingAction, setRecordingAction] = useState<keyof Shortcuts | null>(null);
-  const [shortcuts, setShortcuts] = useState<Shortcuts>(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('wb-shortcuts') : null;
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.redo === 'f') parsed.redo = '';
-        return { ...DEFAULT_SHORTCUTS, ...parsed };
-      } catch (e) {}
-    }
-    return { ...DEFAULT_SHORTCUTS };
-  });
+  const [shortcuts, setShortcuts] = useState<Shortcuts>(loadSavedShortcuts);
 
   // Global Toast Notifications
   const [toastMsg, setToastMsg] = useState('');
   const [showToast, setShowToast] = useState(false);
   const toastTimerRef = useRef<NodeJS.Timeout | number | null>(null);
 
-  const triggerToast = useCallback((msg: string) => {
+  const triggerToast = useCallback((msg: string, duration = 3000) => {
     setToastMsg(msg);
     setShowToast(true);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setShowToast(false), 3000);
+    toastTimerRef.current = setTimeout(() => setShowToast(false), duration);
   }, []);
 
-  // Check for app version updates
+  // Check for app version and build updates
   useEffect(() => {
-    const lastSeen = localStorage.getItem('app_last_seen_version');
-    if (isNewVersionAvailable(lastSeen)) {
+    if (!isLoaded) return;
+    const lastSeenVersion = localStorage.getItem('app_last_seen_version');
+    const lastSeenBuildStr = localStorage.getItem('app_last_seen_build');
+    const lastSeenBuild = lastSeenBuildStr ? parseInt(lastSeenBuildStr, 10) : null;
+
+    if (isNewVersionAvailable(lastSeenVersion)) {
       setIsUpgradeNotice(true);
       setChangelogModalOpen(true);
+    } else if (isNewBuildAvailable(lastSeenBuild)) {
+      // Build-only update: non-intrusive toast confirmation
+      triggerToast(`⚡ Active Build #${CURRENT_BUILD} loaded (v${CURRENT_VERSION})`, 4000);
+      localStorage.setItem('app_last_seen_build', String(CURRENT_BUILD));
     }
-  }, []);
+  }, [isLoaded, triggerToast]);
 
-  // Listen for global modal open and toast events
+  // Listen for global modal open, toast events, and shortcut updates
   useEffect(() => {
     const handleOpenShortcuts = () => setShortcutPanelOpen(true);
     const handleOpenSettings = () => setSettingsModalOpen(true);
@@ -131,17 +129,34 @@ export default function App() {
         triggerToast(customEvent.detail.message);
       }
     };
+    const handleShortcutsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<Shortcuts>;
+      if (customEvent.detail) {
+        setShortcuts(customEvent.detail);
+      } else {
+        setShortcuts(loadSavedShortcuts());
+      }
+    };
+    const handleStorageEvent = (e: StorageEvent) => {
+      if (e.key === 'wb-shortcuts') {
+        setShortcuts(loadSavedShortcuts());
+      }
+    };
 
     window.addEventListener('wb-open-shortcuts', handleOpenShortcuts);
     window.addEventListener('wb-open-settings', handleOpenSettings);
     window.addEventListener('wb-open-changelog', handleOpenChangelog);
     window.addEventListener('wb-toast', handleToastEvent);
+    window.addEventListener('wb-shortcuts-updated', handleShortcutsUpdated);
+    window.addEventListener('storage', handleStorageEvent);
 
     return () => {
       window.removeEventListener('wb-open-shortcuts', handleOpenShortcuts);
       window.removeEventListener('wb-open-settings', handleOpenSettings);
       window.removeEventListener('wb-open-changelog', handleOpenChangelog);
       window.removeEventListener('wb-toast', handleToastEvent);
+      window.removeEventListener('wb-shortcuts-updated', handleShortcutsUpdated);
+      window.removeEventListener('storage', handleStorageEvent);
     };
   }, [triggerToast]);
 
@@ -1039,6 +1054,11 @@ export default function App() {
               onUiVisibleChange={setUiVisible}
               onOpenVideo={() => setOpenVideoModalOpen(true)}
               onOpenTimer={handleOpenTimer}
+              shortcuts={shortcuts}
+              shortcutPanelOpen={shortcutPanelOpen}
+              onOpenShortcutPanel={() => setShortcutPanelOpen(true)}
+              onCloseShortcutPanel={() => setShortcutPanelOpen(false)}
+              isExternalModalOpen={settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen}
             />
           );
         })()}
