@@ -20,9 +20,10 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   pan: 'h',
   select: 'v',
   undo: 'e',
-  redo: '',
+  redo: 'f',
   clear: 'Delete',
   zoom: 'z',
+  fullscreen: 'Shift+F',
 };
 
 export const scActions: { key: keyof Shortcuts; label: string }[] = [
@@ -40,6 +41,7 @@ export const scActions: { key: keyof Shortcuts; label: string }[] = [
   { key: 'zoom', label: 'Zoom Tool' },
   { key: 'undo', label: 'Undo' },
   { key: 'redo', label: 'Redo' },
+  { key: 'fullscreen', label: 'Toggle Clean UI / Full-screen' },
   { key: 'clear', label: 'Clear' },
 ];
 
@@ -48,6 +50,48 @@ export interface KeyboardLikeEvent {
   code: string;
   shiftKey: boolean;
 }
+
+export const matchesShortcut = (
+  shortcutVal: string | undefined | null,
+  e: KeyboardLikeEvent | KeyboardEvent | React.KeyboardEvent,
+  englishKey: string
+): boolean => {
+  if (!shortcutVal) return false;
+
+  const parts = shortcutVal.split('+').map(p => p.trim());
+  const primaryKey = parts[parts.length - 1];
+  const modifiers = parts.slice(0, -1).map(m => m.toLowerCase());
+
+  const requiresShift = modifiers.includes('shift');
+  const requiresCtrl = modifiers.includes('ctrl') || modifiers.includes('control');
+  const requiresAlt = modifiers.includes('alt');
+  const requiresMeta = modifiers.includes('meta') || modifiers.includes('cmd') || modifiers.includes('command');
+
+  const shiftActive = 'shiftKey' in e ? Boolean(e.shiftKey) : false;
+  const ctrlActive = 'ctrlKey' in e ? Boolean(e.ctrlKey) : false;
+  const altActive = 'altKey' in e ? Boolean(e.altKey) : false;
+  const metaActive = 'metaKey' in e ? Boolean(e.metaKey) : false;
+
+  if (shiftActive !== requiresShift) return false;
+  if (ctrlActive !== requiresCtrl) return false;
+  if (altActive !== requiresAlt) return false;
+  if (metaActive !== requiresMeta) return false;
+
+  const normTarget = primaryKey.toLowerCase();
+  const normEnglishKey = englishKey.toLowerCase();
+
+  if (normTarget === 'space' && (normEnglishKey === ' ' || e.code === 'Space')) return true;
+  if (normTarget === 'delete' && (normEnglishKey === 'delete' || e.code === 'Delete')) return true;
+  if (normTarget === 'backspace' && (normEnglishKey === 'backspace' || e.code === 'Backspace')) return true;
+
+  if (normTarget.length === 1 && /^[a-z0-9]$/.test(normTarget)) {
+    if (normEnglishKey === normTarget) return true;
+    if (e.code && e.code.toLowerCase() === `key${normTarget}`) return true;
+    if (e.code && e.code.toLowerCase() === `digit${normTarget}`) return true;
+  }
+
+  return normEnglishKey === normTarget || ('key' in e && e.key.toLowerCase() === normTarget);
+};
 
 export const getEnglishKeyFromEvent = (e: KeyboardLikeEvent): string => {
   if (e.key.length > 1) {
@@ -361,9 +405,12 @@ export function useKeyboardShortcuts({
         updateShapePreview(lastXRef.current, lastYRef.current, e);
       }
 
-      // 'f' hide/show toolbar and HUD controls (YouTube-style fullscreen/clean interface shortcut)
-      if ((englishKey.toLowerCase() === 'f' || e.code === 'KeyF') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Toggle clean canvas / full-screen (configurable via shortcuts.fullscreen, default Shift+F)
+      const fsShortcut = shortcuts.fullscreen ?? DEFAULT_SHORTCUTS.fullscreen ?? 'Shift+F';
+      if (matchesShortcut(fsShortcut, e, englishKey)) {
         e.preventDefault();
+
+        const fsKeyLabel = fsShortcut;
 
         // Dedicated stepped concealment cycle for video tabs:
         // 1st press: Hide toolbars, keep video player HUD visible
@@ -377,11 +424,11 @@ export function useKeyboardShortcuts({
             // First use: Hide toolbars, keep video player HUD visible
             setUiVisible(false);
             setVideoHudVisible?.(true);
-            triggerToast('Toolbars hidden (Press F to hide video controls)');
+            triggerToast(`Toolbars hidden (Press ${fsKeyLabel} to hide video controls)`);
           } else if (hudVisible) {
             // Second use: Hide video player HUD (all controls hidden)
             setVideoHudVisible?.(false);
-            triggerToast('All controls hidden (Press F to restore all)');
+            triggerToast(`All controls hidden (Press ${fsKeyLabel} to restore all)`);
           } else {
             // Third use: Both reappear
             setUiVisible(true);
@@ -393,7 +440,7 @@ export function useKeyboardShortcuts({
 
         // Standard 2-state toggle for non-video tabs (canvas / PDF)
         const next = !uiVisibleRef.current;
-        triggerToast(next ? 'Toolbars visible' : 'Toolbars hidden (Press F to restore)');
+        triggerToast(next ? 'Toolbars visible' : `Toolbars hidden (Press ${fsKeyLabel} to restore)`);
         setUiVisible(next);
         return;
       }
@@ -684,8 +731,8 @@ export function useKeyboardShortcuts({
       }
 
       // Direct check for Eyedropper shortcut: Activate internal color sampler when a color-capable or select tool is active
-      const eyedropperKey = (shortcuts.eyedropper || 'q').toLowerCase();
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && keyStr === eyedropperKey) {
+      const eyedropperKey = shortcuts.eyedropper || 'q';
+      if (matchesShortcut(eyedropperKey, e, englishKey)) {
         if ((isColorCapableTool(activeTool) || activeTool === 'select') && !isDrawingRef.current) {
           e.preventDefault();
           onTriggerEyedropper?.();
@@ -694,8 +741,8 @@ export function useKeyboardShortcuts({
       }
 
       // Direct check for Reset Color Palette shortcut ('r' by default)
-      const resetColorsKey = (shortcuts.resetColors || 'r').toLowerCase();
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && keyStr === resetColorsKey) {
+      const resetColorsKey = shortcuts.resetColors || 'r';
+      if (matchesShortcut(resetColorsKey, e, englishKey)) {
         if (!isDrawingRef.current) {
           e.preventDefault();
           onResetColors?.();
@@ -703,9 +750,9 @@ export function useKeyboardShortcuts({
         }
       }
 
-      const actionMatched = Object.entries(shortcuts).find(([_, shortcutVal]) => {
-        if (!shortcutVal) return false;
-        return (shortcutVal as string).toLowerCase() === keyStr.toLowerCase();
+      const actionMatched = Object.entries(shortcuts).find(([act, shortcutVal]) => {
+        if (!shortcutVal || act === 'fullscreen') return false;
+        return matchesShortcut(shortcutVal as string, e, englishKey);
       });
 
       if (actionMatched) {

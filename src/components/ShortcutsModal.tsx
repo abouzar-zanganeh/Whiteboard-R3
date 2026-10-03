@@ -65,7 +65,7 @@ export default function ShortcutsModal({
   const toolCategories = useMemo(() => {
     const drawingKeys = ['pen', 'eraser', 'eyedropper', 'resetColors'];
     const shapeKeys = ['line', 'arrow', 'rect', 'circle', 'text'];
-    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'clear'];
+    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'clear'];
 
     const getItems = (keys: string[]) =>
       scActions.filter(action => keys.includes(action.key));
@@ -132,7 +132,7 @@ export default function ShortcutsModal({
       {
         id: 'toggle-ui',
         name: 'Toggle Clean Canvas UI',
-        keys: ['F'],
+        keys: (shortcuts.fullscreen || 'Shift+F').split('+').map(k => k === 'Shift' ? shiftKey : (k === 'Ctrl' ? modKey : (k === 'Alt' ? altKey : k.toUpperCase()))),
         description: 'Hide/show toolbars (On video tabs: 1st hides toolbars, 2nd hides video HUD, 3rd restores both)',
       },
       {
@@ -337,12 +337,12 @@ export default function ShortcutsModal({
       {
         id: 'video-stepped-ui',
         name: 'Stepped HUD Concealment',
-        keys: ['F'],
+        keys: (shortcuts.fullscreen || 'Shift+F').split('+').map(k => k === 'Shift' ? shiftKey : (k === 'Ctrl' ? modKey : (k === 'Alt' ? altKey : k.toUpperCase()))),
         description: '1st hides toolbars, 2nd hides video HUD, 3rd restores all controls',
         badge: 'Video Player',
       },
     ],
-    [modKey, altKey, shiftKey]
+    [modKey, altKey, shiftKey, shortcuts.fullscreen]
   );
 
   const editingShortcuts: StaticShortcutItem[] = useMemo(
@@ -564,7 +564,22 @@ export default function ShortcutsModal({
     [canvasShortcuts.length, editingShortcuts.length, mindMapShortcuts.length, swatches.length]
   );
 
-  if (!isOpen) return null;
+  const formatShortcutBadge = (val: string) => {
+    if (!val) return 'None';
+    if (!val.includes('+')) {
+      return val.length === 1 ? val.toUpperCase() : val;
+    }
+    return val
+      .split('+')
+      .map(part => {
+        const p = part.trim();
+        if (p.toLowerCase() === 'shift') return shiftKey;
+        if (p.toLowerCase() === 'ctrl') return modKey;
+        if (p.toLowerCase() === 'alt') return altKey;
+        return p.toUpperCase();
+      })
+      .join(' + ');
+  };
 
   const handleShortcutEditKeyDown = (e: React.KeyboardEvent) => {
     if (!recordingAction) return;
@@ -581,13 +596,32 @@ export default function ShortcutsModal({
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
 
     const englishKey = getEnglishKeyFromEvent(e);
-    const keyLabel = englishKey === ' ' ? 'Space' : englishKey;
+    const baseKey = englishKey === ' ' ? 'Space' : (englishKey.length === 1 ? englishKey.toUpperCase() : englishKey);
+
+    const parts: string[] = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+    parts.push(baseKey);
+
+    const keyLabel = parts.length > 1 ? parts.join('+') : (englishKey === ' ' ? 'Space' : englishKey.toLowerCase());
+
+    const normalizeKeybind = (val: string | undefined | null) => {
+      if (!val) return '';
+      const segs = val.split('+').map(s => s.trim().toLowerCase());
+      const mods = segs.slice(0, -1).sort();
+      const primary = segs[segs.length - 1];
+      return [...mods, primary].join('+');
+    };
+
+    const newNormalized = normalizeKeybind(keyLabel);
 
     // Check conflicts
     const conflict = Object.entries(shortcuts).find(
       ([act, val]) =>
         act !== recordingAction &&
-        (val as string).toLowerCase() === keyLabel.toLowerCase()
+        Boolean(val) &&
+        normalizeKeybind(val as string) === newNormalized
     );
 
     if (conflict) {
@@ -603,6 +637,8 @@ export default function ShortcutsModal({
     setRecordingAction(null);
     triggerToast('Shortcut updated successfully');
   };
+
+  if (!isOpen) return null;
 
   return (
     <>
@@ -683,7 +719,7 @@ export default function ShortcutsModal({
           <div className="mx-6 my-2 px-3.5 py-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 flex items-center justify-between text-orange-600 dark:text-orange-400 text-xs font-medium animate-pulse">
             <span className="flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5" />
-              Press any single key on your keyboard to assign to{' '}
+              Press any key (or modifier chord like Shift+Key) to assign to{' '}
               <strong className="font-semibold underline">
                 {scActions.find(a => a.key === recordingAction)?.label}
               </strong>
@@ -755,7 +791,7 @@ export default function ShortcutsModal({
                             {isRecording
                               ? 'Record...'
                               : shortcutVal
-                              ? shortcutVal.toUpperCase()
+                              ? formatShortcutBadge(shortcutVal)
                               : 'None'}
                           </button>
                         </div>
@@ -821,7 +857,7 @@ export default function ShortcutsModal({
               {activeTab === 'tools' && (
                 <div className="space-y-5">
                   <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-white/[0.02] p-2.5 rounded-xl border border-neutral-100 dark:border-white/5">
-                    <span>Click any key cap below to record a new single-key shortcut.</span>
+                    <span>Click any key cap below to record a new key or Shift+Key combination.</span>
                     <span className="font-mono text-[10px] text-neutral-400">Esc to cancel</span>
                   </div>
 
@@ -872,7 +908,7 @@ export default function ShortcutsModal({
                                   {isRecording
                                     ? 'Record...'
                                     : shortcutVal
-                                    ? shortcutVal.toUpperCase()
+                                    ? formatShortcutBadge(shortcutVal)
                                     : 'None'}
                                 </button>
                               </div>

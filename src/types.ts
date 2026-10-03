@@ -155,6 +155,7 @@ export interface Shortcuts {
   zoom: string;
   eyedropper?: string;
   resetColors?: string;
+  fullscreen?: string;
 }
 
 export const COLOR_CAPABLE_TOOLS: ToolType[] = [

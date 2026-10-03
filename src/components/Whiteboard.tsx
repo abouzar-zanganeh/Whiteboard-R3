@@ -502,21 +502,39 @@ export default function Whiteboard({
 
   // Modals & Popups
   const [shortcuts, setShortcuts] = useState<Shortcuts>(() => {
-    const SHORTCUTS_VER = 'v4_defaults';
+    const SHORTCUTS_VER = 'v5_defaults';
     const savedVer = localStorage.getItem('wb-shortcuts-version');
     if (savedVer !== SHORTCUTS_VER) {
       localStorage.setItem('wb-shortcuts-version', SHORTCUTS_VER);
-      localStorage.removeItem('wb-shortcuts');
+      const saved = localStorage.getItem('wb-shortcuts');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          const migrated: Shortcuts = {
+            ...DEFAULT_SHORTCUTS,
+            ...parsed,
+            redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
+            fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
+            eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
+          };
+          localStorage.setItem('wb-shortcuts', JSON.stringify(migrated));
+          return migrated;
+        } catch (e) {
+          console.error('Failed to parse saved shortcuts during migration', e);
+        }
+      }
+      localStorage.setItem('wb-shortcuts', JSON.stringify(DEFAULT_SHORTCUTS));
       return { ...DEFAULT_SHORTCUTS };
     }
     const saved = localStorage.getItem('wb-shortcuts');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed.redo === 'f') parsed.redo = '';
         return {
           ...DEFAULT_SHORTCUTS,
           ...parsed,
+          redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
+          fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
           eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
         };
       } catch (e) {
