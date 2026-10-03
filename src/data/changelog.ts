@@ -13,11 +13,25 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.3';
-export const CURRENT_BUILD = 303;
-export const CURRENT_BUILD_NUMBER = 303;
+export const CURRENT_VERSION = '4.1.4';
+export const CURRENT_BUILD = 304;
+export const CURRENT_BUILD_NUMBER = 304;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.1.4',
+    build: 304,
+    date: '2026-10-02',
+    title: 'Test Release Milestone',
+    type: 'patch',
+    highlights: [
+      'Executed test release pipeline verification.',
+      'Synchronized semantic versioning and build tracking across package and application metadata.'
+    ],
+    changes: [
+      { type: 'improvement', description: 'Bump version to 4.1.4 for release verification and environment testing.' }
+    ]
+  },
   {
     version: '4.1.3',
     build: 303,
