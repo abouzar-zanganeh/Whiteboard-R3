@@ -2440,6 +2440,7 @@ export default function Whiteboard({
         setShapeMenuOpen={setShapeMenuOpen}
         shapeMenuRef={shapeMenuRef}
         onSelectTool={handleSelectTool}
+        toolbarStyle={settings.toolbarStyle}
       />
 
       {/* Bottom Floating HUD Properties Bar */}
@@ -2464,6 +2465,7 @@ export default function Whiteboard({
         onRedo={doRedo}
         onClearAction={handleClearAction}
         onOpenExportModal={() => setExportModalOpen(true)}
+        toolbarStyle={settings.toolbarStyle}
       />
 
       {/* Audio Player HUD (PDF or Canvas) or PDF Navigation HUD */}

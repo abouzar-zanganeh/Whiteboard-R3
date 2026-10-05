@@ -1,5 +1,7 @@
-import { ToolType } from '../types';
+import { ToolType, ToolbarStyle } from '../types';
 import { MindMapTheme } from './mindmap';
+
+export type { ToolbarStyle };
 
 export interface ExportDefaults {
   format: 'jpeg' | 'png';
@@ -12,6 +14,7 @@ export interface ExportDefaults {
 export interface AppSettings {
   defaultTool: ToolType;
   defaultMindMapTheme: MindMapTheme;
+  toolbarStyle: ToolbarStyle;
   geminiApiKey: string;
   preventOverlap: boolean;
   enableAutoPan: boolean;
@@ -25,6 +28,7 @@ export const SETTINGS_STORAGE_KEY = 'wb-app-settings';
 export const DEFAULT_SETTINGS: AppSettings = {
   defaultTool: 'pen',
   defaultMindMapTheme: 'color-coded',
+  toolbarStyle: 'docked',
   geminiApiKey: '',
   preventOverlap: false,
   enableAutoPan: true,
@@ -38,6 +42,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     action: 'quick-download',
   },
 };
+
+export const TOOLBAR_STYLE_OPTIONS: { value: ToolbarStyle; label: string; description: string }[] = [
+  { value: 'docked', label: 'Docked (Flush to Edges)', description: 'Anchors toolbars flush to screen edges to maximize drawing canvas area' },
+  { value: 'floating', label: 'Floating (Island HUD)', description: 'Floats toolbars elevated with surrounding perimeter gaps and shadows' },
+];
 
 export const TOOL_OPTIONS: { value: ToolType; label: string }[] = [
   { value: 'pen', label: 'Pencil' },
@@ -93,6 +102,7 @@ export function getStoredSettings(): AppSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      toolbarStyle: parsed.toolbarStyle === 'floating' ? 'floating' : 'docked',
       exportDefaults: {
         ...DEFAULT_SETTINGS.exportDefaults,
         ...(parsed.exportDefaults || {}),

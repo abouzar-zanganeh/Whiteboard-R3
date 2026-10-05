@@ -14,7 +14,7 @@ import {
   Hand,
   ZoomIn,
 } from 'lucide-react';
-import { ToolType, Shortcuts } from '../types';
+import { ToolType, Shortcuts, ToolbarStyle } from '../types';
 
 export interface LeftToolbarProps {
   uiVisible: boolean;
@@ -25,6 +25,7 @@ export interface LeftToolbarProps {
   setShapeMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   shapeMenuRef: React.RefObject<HTMLDivElement | null>;
   onSelectTool: (tool: ToolType) => void;
+  toolbarStyle?: ToolbarStyle;
 }
 
 export const LeftToolbar: React.FC<LeftToolbarProps> = ({
@@ -36,10 +37,17 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   setShapeMenuOpen,
   shapeMenuRef,
   onSelectTool,
+  toolbarStyle = 'docked',
 }) => {
+  const isDocked = toolbarStyle === 'docked';
+
   return (
     <div
-      className={`fixed top-1/2 left-2 sm:left-5 -translate-y-1/2 flex flex-col gap-1 sm:gap-1.5 max-h-[85vh] overflow-visible bg-white/95 dark:bg-[#1C1C1E]/95 border border-gray-200/90 dark:border-[#2E2E2E] shadow-xl shadow-black/5 rounded-2xl p-1.5 backdrop-blur-xl z-[100] transition-all duration-300 ease-in-out ${
+      className={`fixed top-1/2 -translate-y-1/2 flex flex-col gap-1 sm:gap-1.5 max-h-[85vh] overflow-visible bg-white/95 dark:bg-[#1C1C1E]/95 shadow-xl shadow-black/5 backdrop-blur-xl z-[100] transition-all duration-300 ease-in-out ${
+        isDocked
+          ? 'left-0 rounded-l-none rounded-r-2xl border-y border-r border-l-0 border-gray-200/90 dark:border-[#2E2E2E] p-1.5 pl-1.5 sm:pl-2'
+          : 'left-2 sm:left-5 rounded-2xl border border-gray-200/90 dark:border-[#2E2E2E] p-1.5'
+      } ${
         uiVisible ? 'opacity-100 translate-x-0 scale-100' : 'opacity-0 -translate-x-12 scale-95 pointer-events-none'
       }`}
     >

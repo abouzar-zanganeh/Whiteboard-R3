@@ -24,6 +24,7 @@ import {
 import { useSettings } from '../hooks/useSettings';
 import {
   TOOL_OPTIONS,
+  TOOLBAR_STYLE_OPTIONS,
   MINDMAP_THEME_OPTIONS,
   EXPORT_FORMAT_OPTIONS,
   EXPORT_RANGE_OPTIONS,
@@ -32,7 +33,7 @@ import {
   EXPORT_ACTION_OPTIONS,
   ExportDefaults,
 } from '../utils/settings';
-import { ToolType } from '../types';
+import { ToolType, ToolbarStyle } from '../types';
 import { MindMapTheme } from '../utils/mindmap';
 import { CURRENT_VERSION } from '../data/changelog';
 
@@ -221,6 +222,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Toolbar Style & Positioning */}
+              <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-1.5">
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                  Toolbar Appearance & Layout
+                </label>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Choose whether toolbars dock flush to the display edges to maximize drawing canvas area, or float as elevated islands.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  {TOOLBAR_STYLE_OPTIONS.map((opt) => {
+                    const isSelected = (settings.toolbarStyle || 'docked') === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateSettings({ toolbarStyle: opt.value })}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${
+                          isSelected
+                            ? 'border-orange-500 bg-orange-50/50 dark:bg-orange-950/20 shadow-xs'
+                            : 'border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-white/[0.02] hover:border-gray-300 dark:hover:border-gray-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="font-bold text-xs text-gray-900 dark:text-white">
+                            {opt.label}
+                          </span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-orange-500" />}
+                        </div>
+                        <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+                          {opt.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-1.5">

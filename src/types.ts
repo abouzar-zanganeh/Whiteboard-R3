@@ -220,3 +220,6 @@ export interface StopwatchState {
   elapsedMs: number;
   startTimestamp: number | null;
 }
+
+export type ToolbarStyle = 'docked' | 'floating';
+

@@ -13,11 +13,28 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.1.7';
-export const CURRENT_BUILD = 313;
-export const CURRENT_BUILD_NUMBER = 313;
+export const CURRENT_VERSION = '4.2.0';
+export const CURRENT_BUILD = 314;
+export const CURRENT_BUILD_NUMBER = 314;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.2.0',
+    build: 314,
+    date: '2026-10-03',
+    title: 'Docked Toolbar Layout & Appearance Preferences',
+    type: 'minor',
+    highlights: [
+      'Transitioned default toolbar styling to an edge-anchored docked layout, removing outer gaps to maximize visible canvas area.',
+      'Added a Toolbar Appearance & Layout preference in Settings to freely switch between Docked (flush) and Floating (island HUD) styles.',
+      'Refined inner corner rounding and border clipping for seamless alignment with screen borders.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added edge-anchored docked layout for Left Toolbar and Bottom HUD, reclaiming border margins for canvas visibility.' },
+      { type: 'feature', description: 'Added Toolbar Appearance preference toggle in Settings with Docked and Floating options.' },
+      { type: 'improvement', description: 'Updated LeftToolbar and BottomHud corner radii and borders to seamlessly glue flush to screen boundaries.' }
+    ]
+  },
   {
     version: '4.1.7',
     build: 312,

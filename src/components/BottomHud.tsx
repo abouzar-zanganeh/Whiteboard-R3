@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Undo2, Redo2, Trash2, Download, Minus, Plus, Type, ChevronDown } from 'lucide-react';
-import { Stroke, ToolType } from '../types';
+import { Stroke, ToolType, ToolbarStyle } from '../types';
 import { PRESET_FONT_SIZES, getNextLargerFontSize, getNextSmallerFontSize } from '../utils/textColor';
 
 export interface BottomHudProps {
@@ -24,6 +24,7 @@ export interface BottomHudProps {
   onRedo: () => void;
   onClearAction: () => void;
   onOpenExportModal: () => void;
+  toolbarStyle?: ToolbarStyle;
 }
 
 export const BottomHud: React.FC<BottomHudProps> = ({
@@ -47,6 +48,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onRedo,
   onClearAction,
   onOpenExportModal,
+  toolbarStyle = 'docked',
 }) => {
   const [isFontDropdownOpen, setIsFontDropdownOpen] = useState(false);
   const [inputValue, setInputValue] = useState(String(fontSize));
@@ -104,9 +106,17 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   const showFontSize = isEditingText || hasSelectedText || (!hasSelectedStrokes && (activeTool === 'text' || activeTool === 'mindmap'));
   const showStrokeSize = !isEditingText && (hasSelectedNonText || (!hasSelectedStrokes && activeTool !== 'text' && activeTool !== 'mindmap'));
 
+  const isDocked = toolbarStyle === 'docked';
+
   return (
     <div
-      className={`fixed ${isVideo ? 'bottom-[88px] sm:bottom-[100px]' : 'bottom-3 sm:bottom-7'} left-1/2 -translate-x-1/2 flex items-center gap-1.5 sm:gap-2 bg-white/95 dark:bg-[#1C1C1E]/95 border border-gray-200/90 dark:border-[#2E2E2E] shadow-xl shadow-black/5 rounded-2xl p-2 backdrop-blur-xl z-[100] max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-24px)] overflow-visible transition-all duration-300 ease-in-out ${
+      className={`fixed left-1/2 -translate-x-1/2 flex items-center gap-1.5 sm:gap-2 bg-white/95 dark:bg-[#1C1C1E]/95 shadow-xl shadow-black/5 backdrop-blur-xl z-[100] max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-24px)] overflow-visible transition-all duration-300 ease-in-out ${
+        isVideo
+          ? 'bottom-[88px] sm:bottom-[100px] rounded-2xl border border-gray-200/90 dark:border-[#2E2E2E] p-2'
+          : isDocked
+            ? 'bottom-0 rounded-b-none rounded-t-2xl border-x border-t border-b-0 border-gray-200/90 dark:border-[#2E2E2E] p-2 pb-2 sm:pb-2.5'
+            : 'bottom-3 sm:bottom-7 rounded-2xl border border-gray-200/90 dark:border-[#2E2E2E] p-2'
+      } ${
         uiVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-12 scale-95 pointer-events-none'
       }`}
     >
