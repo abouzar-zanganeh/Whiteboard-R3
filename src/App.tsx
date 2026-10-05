@@ -1059,6 +1059,7 @@ export default function App() {
               onOpenShortcutPanel={() => setShortcutPanelOpen(true)}
               onCloseShortcutPanel={() => setShortcutPanelOpen(false)}
               isExternalModalOpen={settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen}
+              themeMode={themeMode}
             />
           );
         })()}

@@ -50,6 +50,7 @@ export function adaptSwatchesForTheme(swatchesList: string[], isDark: boolean): 
 export interface UseThemeProps {
   onThemeChange?: (isDark: boolean) => void;
   isCinemaOverride?: boolean;
+  baseThemeMode?: ThemeMode;
 }
 
 export function useTheme(props?: UseThemeProps) {
@@ -62,6 +63,7 @@ export function useTheme(props?: UseThemeProps) {
   }, [onThemeChange]);
 
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
+    if (props?.baseThemeMode) return props.baseThemeMode;
     if (typeof window === 'undefined') return 'system';
     return (localStorage.getItem('wb-theme-mode') as ThemeMode) || 'system';
   });
@@ -167,9 +169,61 @@ export function useTheme(props?: UseThemeProps) {
       const baseDark = calculateResolvedDark(mode);
       const effectiveDark = isCinemaOverride ? true : baseDark;
       updateResolvedDark(effectiveDark);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('wb-theme-changed', {
+            detail: { mode, resolvedDark: effectiveDark },
+          })
+        );
+      }
     },
     [isCinemaOverride, calculateResolvedDark, updateResolvedDark]
   );
+
+  // Synchronize when baseThemeMode prop is passed explicitly
+  useEffect(() => {
+    if (props?.baseThemeMode && props.baseThemeMode !== themeMode) {
+      setThemeModeState(props.baseThemeMode);
+      const baseDark = calculateResolvedDark(props.baseThemeMode);
+      const effectiveDark = isCinemaOverride ? true : baseDark;
+      updateResolvedDark(effectiveDark);
+      onThemeChangeRef.current?.(effectiveDark);
+    }
+  }, [props?.baseThemeMode, isCinemaOverride, calculateResolvedDark, updateResolvedDark, themeMode]);
+
+  // Listen to in-app theme changes across all hook instances and external tabs/windows
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleThemeChanged = (e: Event) => {
+      const customEvt = e as CustomEvent<{ mode: ThemeMode; resolvedDark?: boolean }>;
+      const newMode = customEvt.detail?.mode || (localStorage.getItem('wb-theme-mode') as ThemeMode) || 'system';
+      setThemeModeState(newMode);
+      const baseDark = calculateResolvedDark(newMode);
+      const effectiveDark = isCinemaOverride ? true : baseDark;
+      updateResolvedDark(effectiveDark);
+      onThemeChangeRef.current?.(effectiveDark);
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'wb-theme-mode' && e.newValue) {
+        const newMode = e.newValue as ThemeMode;
+        setThemeModeState(newMode);
+        const baseDark = calculateResolvedDark(newMode);
+        const effectiveDark = isCinemaOverride ? true : baseDark;
+        updateResolvedDark(effectiveDark);
+        onThemeChangeRef.current?.(effectiveDark);
+      }
+    };
+
+    window.addEventListener('wb-theme-changed', handleThemeChanged);
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      window.removeEventListener('wb-theme-changed', handleThemeChanged);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [isCinemaOverride, calculateResolvedDark, updateResolvedDark]);
 
   // Listen to OS-level system preference changes
   useEffect(() => {

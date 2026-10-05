@@ -101,6 +101,7 @@ export interface WhiteboardProps {
   onOpenShortcutPanel?: () => void;
   onCloseShortcutPanel?: () => void;
   isExternalModalOpen?: boolean;
+  themeMode?: 'light' | 'dark' | 'system';
 }
 
 export default function Whiteboard({
@@ -127,6 +128,7 @@ export default function Whiteboard({
   onOpenShortcutPanel,
   onCloseShortcutPanel,
   isExternalModalOpen = false,
+  themeMode: propThemeMode,
 }: WhiteboardProps) {
   const [recentTabsSubmenuOpen, setRecentTabsSubmenuOpen] = useState(false);
   const {
@@ -156,7 +158,7 @@ export default function Whiteboard({
 
   // Auto Cinema Mode: Ephemeral dark mode override for video tabs
   const isCinemaOverride = !!isVideo && (settings.autoCinemaMode !== false);
-  const themeProps = useMemo(() => ({ isCinemaOverride }), [isCinemaOverride]);
+  const themeProps = useMemo(() => ({ isCinemaOverride, baseThemeMode: propThemeMode }), [isCinemaOverride, propThemeMode]);
 
   // Theme & OS system preference listener hook
   const {
@@ -213,10 +215,11 @@ export default function Whiteboard({
     activeSwatchIdxRef.current = activeSwatchIdx;
   }, [activeSwatchIdx]);
 
-  // Synchronize activeColor with theme changes if currently using default contrast color
+  // Synchronize activeColor with theme changes and immediately repaint canvas
   useEffect(() => {
     setActiveColor(prev => adaptColorForTheme(prev, resolvedDark));
-  }, [resolvedDark, adaptColorForTheme]);
+    stableRedraw();
+  }, [resolvedDark, adaptColorForTheme, stableRedraw]);
 
   const resetSelection = useCallback(() => {
     selectedIdxRef.current = -1;
