@@ -62,9 +62,12 @@ export function sampleColorAtPoint(
   const clampedY = Math.max(0, Math.min(canvas.height - 1, sy));
 
   try {
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      const pixel = ctx.getImageData(clampedX, clampedY, 1, 1).data;
+    const scratch = getScratchContext();
+    if (scratch) {
+      scratch.clearRect(0, 0, 1, 1);
+      scratch.filter = 'none';
+      scratch.drawImage(canvas, clampedX, clampedY, 1, 1, 0, 0, 1, 1);
+      const pixel = scratch.getImageData(0, 0, 1, 1).data;
       // If alpha is non-zero, return the hex color of the stroke/shape/text
       if (pixel[3] > 0) {
         return rgbToHex(pixel[0], pixel[1], pixel[2]);
@@ -209,9 +212,12 @@ export function sampleColorAtPoint(
           const subScaleY = el.height / subRect.height;
           const px = Math.max(0, Math.min(el.width - 1, Math.floor((clientX - subRect.left) * subScaleX)));
           const py = Math.max(0, Math.min(el.height - 1, Math.floor((clientY - subRect.top) * subScaleY)));
-          const subCtx = el.getContext('2d');
-          if (subCtx) {
-            const data = subCtx.getImageData(px, py, 1, 1).data;
+          const scratch = getScratchContext();
+          if (scratch) {
+            scratch.clearRect(0, 0, 1, 1);
+            scratch.filter = 'none';
+            scratch.drawImage(el, px, py, 1, 1, 0, 0, 1, 1);
+            const data = scratch.getImageData(0, 0, 1, 1).data;
             if (data[3] > 0) {
               return rgbToHex(data[0], data[1], data[2]);
             }

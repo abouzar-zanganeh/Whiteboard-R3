@@ -115,8 +115,16 @@ export function usePdfDocument(pdfDocId: string | undefined) {
         const workerData = docData.data.slice(0);
         const rawBytesForExtractor = docData.data.slice(0);
 
-        // Load PDF via PDF.js
-        const loadingTask = pdfjsLib.getDocument({ data: workerData });
+        // Load PDF via PDF.js with complete decoding resources (WASM OpenJPEG/JBIG2, CMaps, standard fonts)
+        const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
+        const loadingTask = pdfjsLib.getDocument({
+          data: workerData,
+          cMapUrl: `${baseUrl}/pdfjs/cmaps/`,
+          cMapPacked: true,
+          standardFontDataUrl: `${baseUrl}/pdfjs/standard_fonts/`,
+          wasmUrl: `${baseUrl}/pdfjs/wasm/`,
+          verbosity: 0,
+        });
         
         loadingTask.onProgress = ({ loaded, total }: { loaded: number; total: number }) => {
           if (!isCancelled && total > 0) {

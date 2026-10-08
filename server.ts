@@ -95,6 +95,16 @@ Support Persian/Farsi if the input is in Persian/Farsi, or English if in English
     }
   });
 
+  // Static route for PDF.js WASM decoders (OpenJPEG, JBIG2, QCMS), CMaps, and standard fonts
+  const pdfjsAssetsPath = path.join(process.cwd(), 'public/pdfjs');
+  app.use('/pdfjs', express.static(pdfjsAssetsPath, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.wasm')) {
+        res.setHeader('Content-Type', 'application/wasm');
+      }
+    },
+  }));
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

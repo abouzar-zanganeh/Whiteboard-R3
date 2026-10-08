@@ -13,11 +13,27 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.2.0';
-export const CURRENT_BUILD = 315;
-export const CURRENT_BUILD_NUMBER = 315;
+export const CURRENT_VERSION = '4.2.1';
+export const CURRENT_BUILD = 317;
+export const CURRENT_BUILD_NUMBER = 317;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.2.1',
+    build: 316,
+    date: '2026-10-05',
+    title: 'Instant Reactive Canvas Theme Synchronization',
+    type: 'patch',
+    highlights: [
+      'Restored Single Source of Truth for theme transitions between application headers, toolbars, and the 2D canvas.',
+      'Added real-time event-driven theme synchronization to eliminate the requirement for a page refresh when toggling light/dark modes.',
+      'Ensured immediate 2D canvas background repaint and dynamic stroke/connector contrast updates across theme changes.'
+    ],
+    changes: [
+      { type: 'fix', description: 'Synchronized useTheme state across App shell and Whiteboard canvas via reactive wb-theme-changed event dispatch and listeners.' },
+      { type: 'fix', description: 'Trigger immediate 2D canvas repaint on resolvedDark state transition so canvas background and contrast adapt instantly.' }
+    ]
+  },
   {
     version: '4.2.0',
     build: 314,
