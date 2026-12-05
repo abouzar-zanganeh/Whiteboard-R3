@@ -13,11 +13,29 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.2.2';
-export const CURRENT_BUILD = 319;
-export const CURRENT_BUILD_NUMBER = 319;
+export const CURRENT_VERSION = '4.3.0';
+export const CURRENT_BUILD = 322;
+export const CURRENT_BUILD_NUMBER = 322;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.3.0',
+    build: 322,
+    date: '2026-12-04',
+    title: 'Persistent Background Audio & Video Playback',
+    type: 'minor',
+    highlights: [
+      'Kept audio tracks and video tabs playing continuously across internal workspace tab switches and external app or window focus changes.',
+      'Integrated the browser Media Session API for OS-level media controls, playback position state, and automatic recovery from involuntary background pauses.',
+      'Added animated playing indicators on workspace tab chips and unified Menu → Open File and drag-and-drop support for audio and image files.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added app-level media playback manager and persistent DOM media host so audio and video elements stay mounted and playing across tab switches.' },
+      { type: 'feature', description: 'Integrated Web Media Session API metadata, transport action handlers, position updates, and synchronous timestamp checkpointing on visibility and page lifecycle changes.' },
+      { type: 'feature', description: 'Added animated 3-bar playing indicators to audio and video workspace tab chips and preserved A–B loop boundaries in the background.' },
+      { type: 'fix', description: 'Unified Menu → Open File and global drag-and-drop handling so picked audio and image files open and play directly across all workspace tab types.' }
+    ]
+  },
   {
     version: '4.2.2',
     build: 319,

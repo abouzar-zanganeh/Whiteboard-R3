@@ -10,11 +10,13 @@ import { useSmoothWheelScroll } from './hooks/useSmoothWheelScroll';
 import { removeTabHistory } from './hooks/useHistory';
 import { getNextBoardTitle } from './utils/tabs';
 import { removePdfFromCache } from './hooks/usePdfDocument';
-import { clearTabAudioSession, clearTabCustomAudio } from './utils/pdfAudio';
-import { deleteVideoDocument, cleanupVideoObjectUrl } from './utils/videoStorage';
+import { createAudioAttachmentFromFile, isAudioFile } from './utils/pdfAudio';
+import { deleteVideoDocument, cleanupVideoObjectUrl, isVideoFile } from './utils/videoStorage';
 import { ingestVideoFile, ingestVideoUrl } from './utils/videoImport';
 import { OpenVideoModal } from './components/OpenVideoModal';
 import { useTimerManager } from './hooks/useTimerManager';
+import { useMediaPlaybackManager } from './hooks/useMediaPlaybackManager';
+import { PersistentMediaHost } from './components/PersistentMediaHost';
 import { TimerTab } from './components/TimerTab';
 import { TimerFloatingWidget } from './components/TimerFloatingWidget';
 import HeaderAppMenu from './components/HeaderAppMenu';
@@ -162,6 +164,12 @@ export default function App() {
 
   // Single Source of Truth for Timer & Stopwatch Suite
   const timerManager = useTimerManager();
+
+  // Single Source of Truth for Persistent Audio & Video Playback across tab and app focus changes
+  const mediaManager = useMediaPlaybackManager({
+    tabs,
+    activeTabId,
+  });
 
   // In-memory cache for fast, zero-delay tab switching
   const viewportsRef = useRef<{ [key: string]: ViewportState }>({});
@@ -505,8 +513,7 @@ export default function App() {
           delete viewportsRef.current[overflow.id];
           delete strokesCacheRef.current[overflow.id];
           removePdfFromCache(overflow.id);
-          clearTabAudioSession(overflow.id);
-          clearTabCustomAudio(overflow.id);
+          mediaManager.cleanupTabMedia(overflow.id);
           removeTabHistory(overflow.id);
         }
       }
@@ -520,8 +527,7 @@ export default function App() {
       delete viewportsRef.current[id];
       delete strokesCacheRef.current[id];
       removePdfFromCache(id);
-      clearTabAudioSession(id);
-      clearTabCustomAudio(id);
+      mediaManager.cleanupTabMedia(id);
       removeTabHistory(id);
     }
 
@@ -551,7 +557,7 @@ export default function App() {
       delete viewportsRef.current[ct.id];
       delete strokesCacheRef.current[ct.id];
       removePdfFromCache(ct.id);
-      clearTabAudioSession(ct.id);
+      mediaManager.cleanupTabMedia(ct.id);
       removeTabHistory(ct.id);
     }
     setClosedTabs([]);
@@ -729,6 +735,86 @@ export default function App() {
 
   if (!isLoaded || !activeTabId) return null;
 
+  const handleOpenPickedFile = async (file: File) => {
+    const lowerName = file.name.toLowerCase();
+
+    // 1. PDF Document
+    if (file.type === 'application/pdf' || lowerName.endsWith('.pdf')) {
+      const { ingestPdfFile } = await import('./utils/pdfImport');
+      try {
+        triggerToast(`Opening PDF: ${file.name}`);
+        await ingestPdfFile(file);
+      } catch (error) {
+        console.error('Failed to import PDF:', error);
+        triggerToast('Failed to import PDF');
+      }
+      return;
+    }
+
+    // 2. Video File
+    if (isVideoFile(file.name) || file.type.startsWith('video/')) {
+      try {
+        triggerToast(`Opening Video: ${file.name}`);
+        await ingestVideoFile(file);
+      } catch (error) {
+        console.error('Failed to import Video:', error);
+        triggerToast('Failed to import Video');
+      }
+      return;
+    }
+
+    // 3. Audio File (attach to active canvas/PDF tab, or create a new board tab if on Timer/Video)
+    if (isAudioFile(file.name) || file.type.startsWith('audio/')) {
+      try {
+        const currentTab = tabsRef.current.find(t => t.id === activeTabId);
+        let targetTabId = currentTab && !currentTab.isTimer && !currentTab.isVideo ? currentTab.id : null;
+
+        if (!targetTabId) {
+          const newTab: Tab = { id: uuidv4(), title: getNextBoardTitle(tabsRef.current) };
+          const newTabs = [...tabsRef.current, newTab];
+          const defaultVp: ViewportState = { panX: 0, panY: 0, scale: 1 };
+          viewportsRef.current[newTab.id] = defaultVp;
+          strokesCacheRef.current[newTab.id] = [];
+          await set(`wb-strokes-${newTab.id}`, []);
+          await set(`wb-viewport-${newTab.id}`, defaultVp);
+          await set('wb-tabs', newTabs);
+          setTabs(newTabs);
+          setInitialStrokes([]);
+          setInitialViewport(defaultVp);
+          switchToTab(newTab.id);
+          targetTabId = newTab.id;
+        }
+
+        const att = await createAudioAttachmentFromFile(file, targetTabId, 0);
+        mediaManager.openAudioTrack(targetTabId, att, {
+          initialTime: 0,
+          initialVolume: 1.0,
+          initialIsPlaying: true,
+          initialLoopA: null,
+          initialLoopB: null,
+        });
+        triggerToast(`Loaded audio: ${file.name}`);
+      } catch (error) {
+        console.error('Failed to load audio file:', error);
+        triggerToast('Failed to load audio file');
+      }
+      return;
+    }
+
+    // 4. Image File
+    if (file.type.startsWith('image/')) {
+      const currentTab = tabsRef.current.find(t => t.id === activeTabId);
+      if (currentTab && !currentTab.isTimer) {
+        window.dispatchEvent(new CustomEvent('wb-import-image-file', { detail: { file } }));
+      } else {
+        triggerToast('Switch to a whiteboard canvas tab to place images');
+      }
+      return;
+    }
+
+    triggerToast(`Unsupported file type: ${file.name}`);
+  };
+
   const handleGlobalDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
@@ -738,14 +824,8 @@ export default function App() {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const file = e.dataTransfer.files[0];
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        const { ingestPdfFile } = await import('./utils/pdfImport');
-        try {
-          await ingestPdfFile(file);
-        } catch (error) {
-          console.error("Failed to import PDF:", error);
-          alert("Failed to import PDF");
-        }
+      if (file) {
+        await handleOpenPickedFile(file);
       }
     }
   };
@@ -827,6 +907,7 @@ export default function App() {
               const transformX = tabTransforms[tab.id] || 0;
               const isActive = activeTabId === tab.id;
               const isEditing = editingTabId === tab.id;
+              const playingType = mediaManager.playingTabTypes[tab.id];
 
               return (
                 <div
@@ -900,6 +981,17 @@ export default function App() {
                       </span>
                     )}
                   </div>
+                  {playingType && (
+                    <span
+                      title={playingType === 'video' ? 'Playing video audio' : 'Playing audio'}
+                      aria-label={playingType === 'video' ? 'Playing video audio' : 'Playing audio'}
+                      className="ml-1.5 flex items-end gap-[1.5px] h-3 shrink-0"
+                    >
+                      <span className="w-[2px] h-2 bg-blue-500 dark:bg-blue-400 rounded-full animate-pulse" />
+                      <span className="w-[2px] h-3 bg-blue-500 dark:bg-blue-400 rounded-full animate-pulse [animation-delay:150ms]" />
+                      <span className="w-[2px] h-1.5 bg-blue-500 dark:bg-blue-400 rounded-full animate-pulse [animation-delay:300ms]" />
+                    </span>
+                  )}
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => handleCloseTab(e, tab.id)}
@@ -1009,22 +1101,7 @@ export default function App() {
               input.onchange = async (e) => {
                 const file = (e.target as HTMLInputElement).files?.[0];
                 if (file) {
-                  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-                    const { ingestPdfFile } = await import('./utils/pdfImport');
-                    try {
-                      await ingestPdfFile(file);
-                    } catch (error) {
-                      console.error("Failed to import PDF:", error);
-                      triggerToast("Failed to import PDF");
-                    }
-                  } else if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.name)) {
-                    try {
-                      await ingestVideoFile(file);
-                    } catch (error) {
-                      console.error("Failed to import Video:", error);
-                      triggerToast("Failed to import Video");
-                    }
-                  }
+                  await handleOpenPickedFile(file);
                 }
               };
               input.click();
@@ -1044,7 +1121,8 @@ export default function App() {
           />
         </div>
       </div>
-      <div className="flex-1 relative min-h-0 overflow-hidden">
+      <div id="workspace-stage" className="flex-1 relative min-h-0 overflow-hidden">
+        <PersistentMediaHost mediaManager={mediaManager} activeTabId={activeTabId} />
         <LoadingProgress
           id="app-boot-loading-indicator"
           loading={!isLoaded || !activeTabId || loadingTab}
@@ -1089,6 +1167,7 @@ export default function App() {
               onCloseShortcutPanel={() => setShortcutPanelOpen(false)}
               isExternalModalOpen={settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen}
               themeMode={themeMode}
+              mediaManager={mediaManager}
             />
           );
         })()}

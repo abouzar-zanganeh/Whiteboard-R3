@@ -43,10 +43,8 @@ import { PdfLoadingProgress } from './PdfLoadingProgress';
 import { PdfAudioContextMenu } from './PdfAudioContextMenu';
 import { PdfAudioOverlayLayer } from './PdfAudioOverlayLayer';
 import { MindMapPresentationHud } from './MindMapPresentationHud';
-import { VideoLayer } from './VideoLayer';
 import { VideoPlayerHud } from './VideoPlayerHud';
 import {
-  loadVideoDocument,
   loadKeyframeBookmarks,
   saveKeyframeBookmarks,
   type KeyframeBookmark,
@@ -58,17 +56,11 @@ import { Volume2 } from 'lucide-react';
 import { usePdfDocument } from '../hooks/usePdfDocument';
 import {
   type PdfAudioAttachment,
-  getTabAudioSessionFromMemory,
-  loadTabAudioSession,
-  setTabAudioSession,
-  clearTabAudioSession,
-  getTabCustomAudioFromMemory,
-  loadTabCustomAudio,
-  clearTabCustomAudio,
   createAudioAttachmentFromFile,
   isAudioFile,
   downloadAudioAttachment,
 } from '../utils/pdfAudio';
+import { type MediaPlaybackManager } from '../hooks/useMediaPlaybackManager';
 import { computePageLayouts, PDF_X_OFFSET } from '../utils/pdfCoordinates';
 import { getNextLargerFontSize, getNextSmallerFontSize } from '../utils/textColor';
 import {
@@ -102,6 +94,7 @@ export interface WhiteboardProps {
   onCloseShortcutPanel?: () => void;
   isExternalModalOpen?: boolean;
   themeMode?: 'light' | 'dark' | 'system';
+  mediaManager: MediaPlaybackManager;
 }
 
 export default function Whiteboard({
@@ -129,6 +122,7 @@ export default function Whiteboard({
   onCloseShortcutPanel,
   isExternalModalOpen = false,
   themeMode: propThemeMode,
+  mediaManager,
 }: WhiteboardProps) {
   const [recentTabsSubmenuOpen, setRecentTabsSubmenuOpen] = useState(false);
   const {
@@ -546,156 +540,17 @@ export default function Whiteboard({
     error: pdfError,
   } = usePdfDocument(isPdf ? pdfDocId : undefined);
   
-  const [audioSessionConfig, setAudioSessionConfig] = useState<{
-    initialTime: number;
-    initialVolume: number;
-    initialIsPlaying: boolean;
-    initialLoopA?: number | null;
-    initialLoopB?: number | null;
-  }>(() => {
-    const sess = getTabAudioSessionFromMemory(tabId);
-    if (sess) {
-      return {
-        initialTime: sess.currentTime || 0,
-        initialVolume: sess.volume ?? 1.0,
-        initialIsPlaying: false,
-        initialLoopA: sess.loopA,
-        initialLoopB: sess.loopB,
-      };
-    }
-    return {
-      initialTime: 0,
-      initialVolume: 1.0,
-      initialIsPlaying: true,
-      initialLoopA: null,
-      initialLoopB: null,
-    };
-  });
+  const activeAudioSession = mediaManager.getAudioSession(tabId);
+  const activeAudioAttachment = activeAudioSession?.attachment || null;
 
-  const [activeAudioAttachment, setActiveAudioAttachment] = useState<PdfAudioAttachment | null>(() => {
-    // 1. Check custom audio track for this tab first
-    const customMem = getTabCustomAudioFromMemory(tabId);
-    if (customMem) return customMem;
-
-    // 2. Check PDF embedded audio if on PDF tab
-    if (!isPdf) return null;
-    const sess = getTabAudioSessionFromMemory(tabId);
-    if (sess && audioAttachments && audioAttachments.length > 0) {
-      return audioAttachments.find(a => a.id === sess.attachmentId || (a.filename && a.filename === sess.filename)) || null;
-    }
-    return null;
-  });
-
-  // Restore audio playback session when switching back to tab
+  // Restore persisted audio playback session when switching to a tab if not already live
   useEffect(() => {
-    let isCancelled = false;
-
-    // 1. Check custom audio first (available on both PDF and canvas tabs)
-    const memCustom = getTabCustomAudioFromMemory(tabId);
-    if (memCustom) {
-      const memSession = getTabAudioSessionFromMemory(tabId);
-      if (memSession) {
-        setAudioSessionConfig({
-          initialTime: memSession.currentTime || 0,
-          initialVolume: memSession.volume ?? 1.0,
-          initialIsPlaying: false,
-          initialLoopA: memSession.loopA,
-          initialLoopB: memSession.loopB,
-        });
-      }
-      setActiveAudioAttachment(memCustom);
-      return;
-    }
-
-    loadTabCustomAudio(tabId).then((storedCustom) => {
-      if (isCancelled) return;
-      if (storedCustom) {
-        const memSession = getTabAudioSessionFromMemory(tabId);
-        if (memSession) {
-          setAudioSessionConfig({
-            initialTime: memSession.currentTime || 0,
-            initialVolume: memSession.volume ?? 1.0,
-            initialIsPlaying: false,
-            initialLoopA: memSession.loopA,
-            initialLoopB: memSession.loopB,
-          });
-        }
-        setActiveAudioAttachment(storedCustom);
-        return;
-      }
-
-      // 2. If no custom audio and not a PDF tab, clear attachment
-      if (!isPdf) {
-        setActiveAudioAttachment(null);
-        return;
-      }
-
-      // 3. If PDF tab, restore PDF embedded audio
-      const memSession = getTabAudioSessionFromMemory(tabId);
-      if (memSession && audioAttachments && audioAttachments.length > 0) {
-        const matched = audioAttachments.find(a => a.id === memSession.attachmentId || (a.filename && a.filename === memSession.filename));
-        if (matched) {
-          setAudioSessionConfig({
-            initialTime: memSession.currentTime || 0,
-            initialVolume: memSession.volume ?? 1.0,
-            initialIsPlaying: false,
-            initialLoopA: memSession.loopA,
-            initialLoopB: memSession.loopB,
-          });
-          setActiveAudioAttachment(matched);
-          return;
-        }
-      }
-
-      loadTabAudioSession(tabId).then((sess) => {
-        if (isCancelled || !sess || !audioAttachments || audioAttachments.length === 0) return;
-        const matched = audioAttachments.find(a => a.id === sess.attachmentId || (a.filename && a.filename === sess.filename));
-        if (matched) {
-          setAudioSessionConfig({
-            initialTime: sess.currentTime || 0,
-            initialVolume: sess.volume ?? 1.0,
-            initialIsPlaying: false,
-            initialLoopA: sess.loopA,
-            initialLoopB: sess.loopB,
-          });
-          setActiveAudioAttachment(matched);
-        }
-      });
-    });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [tabId, isPdf, audioAttachments]);
+    mediaManager.ensureTabAudioRestored(tabId, isPdf, audioAttachments);
+  }, [tabId, isPdf, audioAttachments, mediaManager.ensureTabAudioRestored]);
 
   const handleCloseAudioPlayer = useCallback(() => {
-    setActiveAudioAttachment(null);
-    clearTabAudioSession(tabId);
-    clearTabCustomAudio(tabId);
-  }, [tabId]);
-
-  const handleAudioSessionUpdate = useCallback((sess: {
-    currentTime: number;
-    duration: number;
-    volume: number;
-    isPlaying: boolean;
-    loopA?: number | null;
-    loopB?: number | null;
-  }) => {
-    if (activeAudioAttachment) {
-      setTabAudioSession(tabId, {
-        attachmentId: activeAudioAttachment.id,
-        filename: activeAudioAttachment.filename,
-        currentTime: sess.currentTime,
-        duration: sess.duration,
-        volume: sess.volume,
-        isPlaying: sess.isPlaying,
-        timestamp: Date.now(),
-        loopA: sess.loopA,
-        loopB: sess.loopB,
-      });
-    }
-  }, [tabId, activeAudioAttachment]);
+    mediaManager.closeAudioTrack(tabId);
+  }, [mediaManager, tabId]);
 
   const [audioContextMenu, setAudioContextMenu] = useState<{
     pos: { x: number; y: number } | null;
@@ -711,22 +566,14 @@ export default function Whiteboard({
   }, []);
 
   const handleAudioPlay = useCallback((att: PdfAudioAttachment) => {
-    setAudioSessionConfig({
+    mediaManager.openAudioTrack(tabId, att, {
       initialTime: 0,
       initialVolume: 1.0,
       initialIsPlaying: true,
+      initialLoopA: null,
+      initialLoopB: null,
     });
-    setActiveAudioAttachment(att);
-    setTabAudioSession(tabId, {
-      attachmentId: att.id,
-      filename: att.filename,
-      currentTime: 0,
-      duration: 0,
-      volume: 1.0,
-      isPlaying: true,
-      timestamp: Date.now(),
-    });
-  }, [tabId]);
+  }, [mediaManager, tabId]);
 
   const handleAudioSave = useCallback((att: PdfAudioAttachment) => {
     const success = downloadAudioAttachment(att);
@@ -919,52 +766,32 @@ export default function Whiteboard({
     }
   }, [isPdf, pageLayouts, initialViewport, handlePdfZoomFit]);
 
-  // ── Dedicated Video Player State & Handlers ──
-  const videoElementRef = useRef<HTMLVideoElement | null>(null);
-  const [videoSrc, setVideoSrc] = useState<string | null>(null);
-  const [videoDimensions, setVideoDimensions] = useState<{ width: number; height: number; aspectRatio: number }>({
-    width: 1920,
-    height: 1080,
-    aspectRatio: 16 / 9,
-  });
+  // ── Dedicated Video Player State & Handlers (backed by PersistentMediaHost) ──
+  const persistentVideoSession = isVideo ? mediaManager.getVideoSession(tabId) : null;
+  const videoSrc = persistentVideoSession?.src || null;
+  const videoElementRef = useRef<HTMLVideoElement | null>(persistentVideoSession?.videoEl || null);
+  const [videoDimensions, setVideoDimensions] = useState<{ width: number; height: number; aspectRatio: number }>(() => ({
+    width: persistentVideoSession?.videoWidth || 1920,
+    height: persistentVideoSession?.videoHeight || 1080,
+    aspectRatio: persistentVideoSession?.aspectRatio || 16 / 9,
+  }));
   const [videoBookmarks, setVideoBookmarks] = useState<KeyframeBookmark[]>([]);
   const [isVideoFullscreen, setIsVideoFullscreen] = useState(false);
   const whiteboardContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Load video source and stored keyframe bookmarks
+  // Load stored keyframe bookmarks for video tab
   useEffect(() => {
-    if (!isVideo) {
-      setVideoSrc(null);
-      return;
-    }
-
+    if (!isVideo) return;
     let isCancelled = false;
-    if (videoUrl) {
-      setVideoSrc(videoUrl);
-    } else if (videoDocId) {
-      loadVideoDocument(videoDocId).then((doc) => {
-        if (isCancelled || !doc) return;
-        setVideoSrc(doc.objectUrl);
-        if (doc.metadata.width && doc.metadata.height) {
-          setVideoDimensions({
-            width: doc.metadata.width,
-            height: doc.metadata.height,
-            aspectRatio: doc.metadata.aspectRatio || doc.metadata.width / doc.metadata.height,
-          });
-        }
-      });
-    }
-
     loadKeyframeBookmarks(tabId).then((bms) => {
       if (!isCancelled) {
         setVideoBookmarks(bms);
       }
     });
-
     return () => {
       isCancelled = true;
     };
-  }, [isVideo, videoDocId, videoUrl, tabId]);
+  }, [isVideo, tabId]);
 
   const fitVideoToViewport = useCallback((wOverride?: number, hOverride?: number) => {
     const w = wOverride || videoDimensions.width || 1920;
@@ -1004,8 +831,25 @@ export default function Whiteboard({
     }
   }, [initialViewport, fitVideoToViewport]);
 
+  // Connect persistent <video> element and transform container to Whiteboard canvas
+  useEffect(() => {
+    if (!isVideo) return;
+    return mediaManager.registerVideoHostCallbacks(tabId, {
+      onElementRef: (el) => {
+        videoElementRef.current = el;
+      },
+      onTransformRef: (el) => {
+        videoLayerTransformRef.current = el;
+        if (el) {
+          el.style.transform = `translate(${panXRef.current}px, ${panYRef.current}px) scale(${scaleRef.current})`;
+        }
+      },
+      onLoadedMetadata: handleVideoLoadedMetadata,
+    });
+  }, [isVideo, tabId, mediaManager, handleVideoLoadedMetadata, panXRef, panYRef, scaleRef]);
+
   const handleToggleVideoFullscreen = useCallback(() => {
-    const target = whiteboardContainerRef.current || document.documentElement;
+    const target = document.getElementById('workspace-stage') || whiteboardContainerRef.current || document.documentElement;
     if (!document.fullscreenElement) {
       target.requestFullscreen?.().catch(() => {});
       setIsVideoFullscreen(true);
@@ -1647,29 +1491,19 @@ export default function Whiteboard({
   const handleLoadCustomAudio = useCallback(async (file: File) => {
     try {
       const att = await createAudioAttachmentFromFile(file, tabId, currentPage ? currentPage - 1 : 0);
-      setAudioSessionConfig({
+      mediaManager.openAudioTrack(tabId, att, {
         initialTime: 0,
         initialVolume: 1.0,
         initialIsPlaying: true,
         initialLoopA: null,
         initialLoopB: null,
       });
-      setActiveAudioAttachment(att);
-      setTabAudioSession(tabId, {
-        attachmentId: att.id,
-        filename: att.filename,
-        currentTime: 0,
-        duration: 0,
-        volume: 1.0,
-        isPlaying: true,
-        timestamp: Date.now(),
-      }, true);
       triggerToast(`Loaded audio: ${file.name}`);
     } catch (err) {
       console.error('Failed to load audio file:', err);
       triggerToast('Failed to load audio file');
     }
-  }, [tabId, currentPage, triggerToast]);
+  }, [mediaManager, tabId, currentPage, triggerToast]);
 
   // Smart Open File Dispatcher (PDF, Audio, or Canvas Image)
   const handleSmartOpenFile = useCallback(async (file: File, dropScreenPos?: { x: number; y: number }) => {
@@ -1731,6 +1565,18 @@ export default function Whiteboard({
       }
     };
     input.click();
+  }, [handleSmartOpenFile]);
+
+  // Listen for image files opened from App-level HeaderAppMenu
+  useEffect(() => {
+    const handleImportImageEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{ file?: File }>;
+      if (customEvent.detail?.file) {
+        handleSmartOpenFile(customEvent.detail.file);
+      }
+    };
+    window.addEventListener('wb-import-image-file', handleImportImageEvent);
+    return () => window.removeEventListener('wb-import-image-file', handleImportImageEvent);
   }, [handleSmartOpenFile]);
 
   // ── Stage 4 Mind Map Helpers (AI Subtopic Expansion) ──
@@ -2270,20 +2116,7 @@ export default function Whiteboard({
       }}
     >
       
-      {/* Dedicated Video Background Layer (Rendered below Canvas at z-0) */}
-      {isVideo && videoSrc && (
-        <VideoLayer
-          ref={videoElementRef}
-          transformRef={videoLayerTransformRef}
-          src={videoSrc}
-          panX={panXRef.current}
-          panY={panYRef.current}
-          scale={scaleRef.current}
-          videoWidth={videoDimensions.width}
-          videoHeight={videoDimensions.height}
-          onLoadedMetadata={handleVideoLoadedMetadata}
-        />
-      )}
+      {/* Video layer is hosted persistently at App level (PersistentMediaHost) so playback continues across tab switches */}
 
       {/* PDF Pages Layer (rendered underneath the whiteboard strokes) */}
       {isPdf && pdfDocId && pdfDoc && (
@@ -2353,6 +2186,7 @@ export default function Whiteboard({
             const file = e.dataTransfer.files[0];
             if (file) {
               e.preventDefault();
+              e.stopPropagation();
               const sp = getScreenPos(e);
               await handleSmartOpenFile(file, sp);
             }
@@ -2475,14 +2309,10 @@ export default function Whiteboard({
       {activeAudioAttachment ? (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 transition-opacity duration-300">
           <AudioPlayerHud
-            key={activeAudioAttachment.id}
+            key={`${tabId}-${activeAudioAttachment.id}`}
+            tabId={tabId}
             attachment={activeAudioAttachment}
-            initialTime={audioSessionConfig.initialTime}
-            initialVolume={audioSessionConfig.initialVolume}
-            initialIsPlaying={audioSessionConfig.initialIsPlaying}
-            initialLoopA={audioSessionConfig.initialLoopA}
-            initialLoopB={audioSessionConfig.initialLoopB}
-            onSessionUpdate={handleAudioSessionUpdate}
+            mediaManager={mediaManager}
             onClose={handleCloseAudioPlayer}
             onToast={triggerToast}
           />
@@ -2518,6 +2348,10 @@ export default function Whiteboard({
           bookmarksDrawerOpen={isVideoBookmarksDrawerOpen}
           onToggleBookmarksDrawer={handleToggleVideoBookmarksDrawer}
           onCloseBookmarksDrawer={handleCloseVideoBookmarksDrawer}
+          initialLoopA={persistentVideoSession?.loopA ?? null}
+          initialLoopB={persistentVideoSession?.loopB ?? null}
+          onLoopChange={(loopA, loopB) => mediaManager.setVideoLoopPoints(tabId, loopA, loopB)}
+          mediaRevision={mediaManager.renderRevision}
         />
       )}
 

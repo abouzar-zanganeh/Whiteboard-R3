@@ -28,6 +28,10 @@ interface VideoPlayerHudProps {
   bookmarksDrawerOpen?: boolean;
   onToggleBookmarksDrawer?: () => void;
   onCloseBookmarksDrawer?: () => void;
+  initialLoopA?: number | null;
+  initialLoopB?: number | null;
+  onLoopChange?: (loopA: number | null, loopB: number | null) => void;
+  mediaRevision?: number;
 }
 
 function formatTime(seconds: number): string {
@@ -55,6 +59,10 @@ export function VideoPlayerHud({
   bookmarksDrawerOpen,
   onToggleBookmarksDrawer,
   onCloseBookmarksDrawer,
+  initialLoopA = null,
+  initialLoopB = null,
+  onLoopChange,
+  mediaRevision = 0,
 }: VideoPlayerHudProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -68,10 +76,10 @@ export function VideoPlayerHud({
   const isDrawerOpen = bookmarksDrawerOpen !== undefined ? bookmarksDrawerOpen : localBookmarksDrawerOpen;
 
   // A-B Repeat Loop States
-  const [pointA, setPointA] = useState<number | null>(null);
-  const [pointB, setPointB] = useState<number | null>(null);
-  const pointAValRef = useRef<number | null>(null);
-  const pointBValRef = useRef<number | null>(null);
+  const [pointA, setPointA] = useState<number | null>(initialLoopA ?? null);
+  const [pointB, setPointB] = useState<number | null>(initialLoopB ?? null);
+  const pointAValRef = useRef<number | null>(initialLoopA ?? null);
+  const pointBValRef = useRef<number | null>(initialLoopB ?? null);
 
   const handleCloseDrawer = useCallback(() => {
     if (onCloseBookmarksDrawer) {
@@ -134,10 +142,16 @@ export function VideoPlayerHud({
       setIsMuted(video.muted);
     };
 
+    const handleLoadedMetadata = () => {
+      setDuration(video.duration || 0);
+      setCurrentTime(video.currentTime);
+    };
+
     video.addEventListener('timeupdate', handleTimeUpdate);
     video.addEventListener('ended', handleEnded);
     video.addEventListener('play', handlePlay);
     video.addEventListener('pause', handlePause);
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
     video.addEventListener('durationchange', handleDurationChange);
     video.addEventListener('ratechange', handleRateChange);
     video.addEventListener('volumechange', handleVolumeChange);
@@ -155,11 +169,12 @@ export function VideoPlayerHud({
       video.removeEventListener('ended', handleEnded);
       video.removeEventListener('play', handlePlay);
       video.removeEventListener('pause', handlePause);
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
       video.removeEventListener('durationchange', handleDurationChange);
       video.removeEventListener('ratechange', handleRateChange);
       video.removeEventListener('volumechange', handleVolumeChange);
     };
-  }, [videoRef, isScrubbing]);
+  }, [videoRef, isScrubbing, mediaRevision]);
 
   // Core A-B Repeat Actions
   const handleSetPointA = useCallback(() => {
@@ -175,14 +190,16 @@ export function VideoPlayerHud({
 
     setPointA(cur);
     pointAValRef.current = cur;
+    onLoopChange?.(cur, curB);
     onToast?.(`Point A set at ${formatTime(cur)}`);
-  }, [videoRef, currentTime, onToast]);
+  }, [videoRef, currentTime, onToast, onLoopChange]);
 
   const handleClearPointA = useCallback(() => {
     setPointA(null);
     pointAValRef.current = null;
+    onLoopChange?.(null, pointBValRef.current);
     onToast?.('Point A cleared');
-  }, [onToast]);
+  }, [onToast, onLoopChange]);
 
   const handleSetPointB = useCallback(() => {
     const video = videoRef.current;
@@ -203,22 +220,25 @@ export function VideoPlayerHud({
 
     setPointB(cur);
     pointBValRef.current = cur;
+    onLoopChange?.(curA, cur);
     onToast?.(`Point B set at ${formatTime(cur)} (A–B Loop Active)`);
-  }, [videoRef, currentTime, onToast]);
+  }, [videoRef, currentTime, onToast, onLoopChange]);
 
   const handleClearPointB = useCallback(() => {
     setPointB(null);
     pointBValRef.current = null;
+    onLoopChange?.(pointAValRef.current, null);
     onToast?.('Point B cleared');
-  }, [onToast]);
+  }, [onToast, onLoopChange]);
 
   const handleClearAllLoops = useCallback(() => {
     setPointA(null);
     setPointB(null);
     pointAValRef.current = null;
     pointBValRef.current = null;
+    onLoopChange?.(null, null);
     onToast?.('A–B loop cleared');
-  }, [onToast]);
+  }, [onToast, onLoopChange]);
 
   const stepFrame = useCallback((direction: -1 | 1) => {
     const video = videoRef.current;
@@ -234,12 +254,13 @@ export function VideoPlayerHud({
       setPointB(null);
       pointAValRef.current = null;
       pointBValRef.current = null;
+      onLoopChange?.(null, null);
       onToast?.('A–B loop cleared (playback moved outside range)');
     }
 
     video.currentTime = target;
     setCurrentTime(target);
-  }, [videoRef, onToast]);
+  }, [videoRef, onToast, onLoopChange]);
 
   const seekRelative = useCallback((seconds: number) => {
     const video = videoRef.current;
@@ -253,12 +274,13 @@ export function VideoPlayerHud({
       setPointB(null);
       pointAValRef.current = null;
       pointBValRef.current = null;
+      onLoopChange?.(null, null);
       onToast?.('A–B loop cleared (playback moved outside range)');
     }
 
     video.currentTime = target;
     setCurrentTime(target);
-  }, [videoRef, onToast]);
+  }, [videoRef, onToast, onLoopChange]);
 
   // Global keyboard shortcuts for video (Space, Arrows, [, ], \)
   useEffect(() => {
@@ -402,6 +424,7 @@ export function VideoPlayerHud({
       setPointB(null);
       pointAValRef.current = null;
       pointBValRef.current = null;
+      onLoopChange?.(null, null);
       onToast?.('A–B loop cleared (playback moved outside range)');
     }
 
@@ -428,6 +451,7 @@ export function VideoPlayerHud({
         setPointB(null);
         pointAValRef.current = null;
         pointBValRef.current = null;
+        onLoopChange?.(null, null);
         onToast?.('A–B loop cleared (playback moved outside range)');
       }
 
