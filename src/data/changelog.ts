@@ -13,11 +13,28 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.2.1';
-export const CURRENT_BUILD = 317;
-export const CURRENT_BUILD_NUMBER = 317;
+export const CURRENT_VERSION = '4.2.2';
+export const CURRENT_BUILD = 319;
+export const CURRENT_BUILD_NUMBER = 319;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.2.2',
+    build: 319,
+    date: '2026-12-04',
+    title: 'Non-Looping Keyboard Tab Navigation',
+    type: 'patch',
+    highlights: [
+      'Updated Ctrl/Cmd + Shift + ← and Ctrl/Cmd + Shift + → to switch to adjacent workspace tabs instead of reordering them.',
+      'Added boundary clamping so navigation stops at the first and last tabs without looping.',
+      'Prevented conflicts with editable text fields, modals, video frame-stepping, and mind map presentation controls.'
+    ],
+    changes: [
+      { type: 'improvement', description: 'Switched Ctrl/Cmd + Shift + ArrowLeft/ArrowRight from tab reordering to non-looping adjacent tab navigation.' },
+      { type: 'fix', description: 'Guarded video and mind map presentation keyboard handlers against modifier chords so tab switching works across all tab types.' },
+      { type: 'improvement', description: 'Updated the Keyboard Shortcuts modal labels and descriptions to Previous Tab and Next Tab.' }
+    ]
+  },
   {
     version: '4.2.1',
     build: 316,

@@ -372,59 +372,9 @@ export function useTabReorder({
     [tabsContainerRef, measureTabs, onSelectTab, checkAutoScroll, updateDragPosition, onReorder]
   );
 
-  // Keyboard shortcut to move active tab
-  const moveActiveTab = useCallback(
-    (direction: 'left' | 'right') => {
-      const activeId = activeIdRef.current;
-      if (!activeId) return;
-
-      const currentTabs = tabsRef.current;
-      const idx = currentTabs.findIndex((t) => t.id === activeId);
-      if (idx === -1) return;
-
-      const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= currentTabs.length) return;
-
-      const newTabs = [...currentTabs];
-      const [movedTab] = newTabs.splice(idx, 1);
-      newTabs.splice(targetIdx, 0, movedTab);
-
-      onReorder(newTabs);
-
-      // Scroll into view
-      setTimeout(() => {
-        tabRefs.current[activeId]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'nearest',
-          inline: 'nearest',
-        });
-      }, 50);
-    },
-    [onReorder, tabRefs]
-  );
-
-  // Listen to keyboard shortcuts: Ctrl+Shift+ArrowLeft/Right, Ctrl+Shift+PageUp/PageDown
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
-        if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-          e.preventDefault();
-          moveActiveTab('left');
-        } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-          e.preventDefault();
-          moveActiveTab('right');
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [moveActiveTab]);
-
   return {
     dragState,
     tabTransforms,
     handleTabPointerDown,
-    moveActiveTab,
   };
 }

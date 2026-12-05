@@ -50,6 +50,10 @@ export const MindMapPresentationHud: React.FC<MindMapPresentationHudProps> = ({
         return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
       switch (e.key) {
         case 'ArrowRight':
         case 'PageDown':

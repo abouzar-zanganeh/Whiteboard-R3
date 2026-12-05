@@ -599,7 +599,6 @@ export default function App() {
     dragState,
     tabTransforms,
     handleTabPointerDown,
-    moveActiveTab,
   } = useTabReorder({
     tabs,
     activeTabId,
@@ -676,9 +675,15 @@ export default function App() {
     return () => window.removeEventListener('resize', handleScroll);
   }, [tabs]);
 
-  // Global Shift+T keyboard shortcut to switch to or open the Timer tab
+  // Global tab keyboard shortcuts:
+  // - Shift+T: Switch to or open the Timer tab
+  // - Ctrl/Cmd+Shift+ArrowLeft/ArrowRight: Navigate to neighboring tab (non-looping)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen) {
+        return;
+      }
+
       const activeEl = document.activeElement;
       const isInput =
         activeEl &&
@@ -688,6 +693,22 @@ export default function App() {
 
       if (isInput) return;
 
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+        if (e.key === 'ArrowLeft' || e.code === 'ArrowLeft' || e.key === 'ArrowRight' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          if (!activeTabId || tabs.length <= 1) return;
+          const currentIdx = tabs.findIndex(t => t.id === activeTabId);
+          if (currentIdx === -1) return;
+
+          const isLeft = e.key === 'ArrowLeft' || e.code === 'ArrowLeft';
+          const targetIdx = isLeft ? currentIdx - 1 : currentIdx + 1;
+          if (targetIdx < 0 || targetIdx >= tabs.length) return;
+
+          handleSelectTab(tabs[targetIdx].id);
+          return;
+        }
+      }
+
       if (e.shiftKey && (e.key === 'T' || e.key === 't' || e.code === 'KeyT') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         handleOpenTimer();
@@ -696,7 +717,15 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleOpenTimer]);
+  }, [
+    handleOpenTimer,
+    tabs,
+    activeTabId,
+    settingsModalOpen,
+    shortcutPanelOpen,
+    changelogModalOpen,
+    openVideoModalOpen,
+  ]);
 
   if (!isLoaded || !activeTabId) return null;
 

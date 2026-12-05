@@ -273,6 +273,10 @@ export function VideoPlayerHud({
         return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
       const video = videoRef.current;
       if (!video) return;
 

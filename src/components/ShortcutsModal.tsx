@@ -149,15 +149,15 @@ export default function ShortcutsModal({
       },
       {
         id: 'switch-tab-left',
-        name: 'Move Tab Left',
+        name: 'Previous Tab',
         keys: [modKey, shiftKey, '←'],
-        description: 'Cycle whiteboard workspace tabs backward',
+        description: 'Switch to the previous workspace tab (stops at the first tab)',
       },
       {
         id: 'switch-tab-right',
-        name: 'Move Tab Right',
+        name: 'Next Tab',
         keys: [modKey, shiftKey, '→'],
-        description: 'Cycle whiteboard workspace tabs forward',
+        description: 'Switch to the next workspace tab (stops at the last tab)',
       },
       {
         id: 'toggle-timer-tab',
