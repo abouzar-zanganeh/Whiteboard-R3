@@ -1,15 +1,23 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useEffect } from 'react';
 import { ViewportState } from '../types';
+
+export interface RedrawOptions {
+  cameraOnly?: boolean;
+}
 
 export interface UseViewportProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
-  redraw?: () => void;
+  redraw?: (options?: RedrawOptions) => void;
+  redrawNow?: (options?: RedrawOptions) => void;
   setScaleState?: (scale: number) => void;
   initialViewport?: ViewportState;
   onViewportChange?: (viewport: ViewportState) => void;
 }
 
-export function useViewport({ canvasRef, redraw, setScaleState, initialViewport, onViewportChange }: UseViewportProps) {
+const FRAME_MS_60HZ = 1000 / 60;
+const SCALE_UI_THROTTLE_MS = 100;
+
+export function useViewport({ canvasRef, redraw, redrawNow, setScaleState, initialViewport, onViewportChange }: UseViewportProps) {
   // Coordinate math Refs to avoid React render delays
   const panXRef = useRef(initialViewport?.panX ?? 0);
   const panYRef = useRef(initialViewport?.panY ?? 0);
@@ -18,11 +26,14 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
   const zoomOriginXRef = useRef(0);
   const zoomOriginYRef = useRef(0);
 
-  // Animation frame handlers & inertia vectors
+  // Animation frame handlers, inertia vectors, and frame-timing refs
   const zoomRafIdRef = useRef<number | null>(null);
   const scrollRafIdRef = useRef<number | null>(null);
   const scrollVXRef = useRef(0);
   const scrollVYRef = useRef(0);
+  const lastScrollTimeRef = useRef<number | null>(null);
+  const lastZoomTimeRef = useRef<number | null>(null);
+  const lastScaleUiUpdateRef = useRef<number>(0);
 
   // Gesture start snapshots for settle-based history tracking
   const scrollStartViewportRef = useRef<ViewportState | null>(null);
@@ -33,6 +44,29 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
   const viewportFutureRef = useRef<ViewportState[]>([]);
   const lastSavedViewportRef = useRef<ViewportState | null>(initialViewport || null);
   const lastSaveTimeRef = useRef<number>(0);
+
+  const paintCamera = redrawNow ?? redraw;
+
+  const updateScaleUiThrottled = useCallback((scale: number, now: number, force: boolean = false) => {
+    if (!setScaleState) return;
+    if (force || now - lastScaleUiUpdateRef.current >= SCALE_UI_THROTTLE_MS) {
+      lastScaleUiUpdateRef.current = now;
+      setScaleState(scale);
+    }
+  }, [setScaleState]);
+
+  useEffect(() => {
+    return () => {
+      if (zoomRafIdRef.current !== null) {
+        cancelAnimationFrame(zoomRafIdRef.current);
+        zoomRafIdRef.current = null;
+      }
+      if (scrollRafIdRef.current !== null) {
+        cancelAnimationFrame(scrollRafIdRef.current);
+        scrollRafIdRef.current = null;
+      }
+    };
+  }, []);
 
   const saveViewportState = useCallback((force: boolean = false, customSnapshot?: ViewportState) => {
     const targetState: ViewportState = customSnapshot ? { ...customSnapshot } : {
@@ -111,10 +145,16 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     };
   }, []);
 
-  // ── Smooth scrolling animation ──
-  const animateScroll = useCallback(() => {
+  // ── Smooth scrolling animation (delta-time normalized) ──
+  const animateScroll = useCallback((now: number) => {
+    const dtFrames = lastScrollTimeRef.current === null
+      ? 1
+      : Math.min(3.0, Math.max(0.1, (now - lastScrollTimeRef.current) / FRAME_MS_60HZ));
+    lastScrollTimeRef.current = now;
+
     if (Math.abs(scrollVXRef.current) < 0.1 && Math.abs(scrollVYRef.current) < 0.1) {
       scrollRafIdRef.current = null;
+      lastScrollTimeRef.current = null;
       scrollVXRef.current = 0;
       scrollVYRef.current = 0;
       notifyChange();
@@ -131,14 +171,17 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       }
       return;
     }
-    panXRef.current -= scrollVXRef.current;
-    panYRef.current -= scrollVYRef.current;
-    scrollVXRef.current *= 0.88;
-    scrollVYRef.current *= 0.88;
-    redraw?.();
+
+    const decay = Math.pow(0.88, dtFrames);
+    const stepFactor = (1 - decay) / (1 - 0.88);
+    panXRef.current -= scrollVXRef.current * stepFactor;
+    panYRef.current -= scrollVYRef.current * stepFactor;
+    scrollVXRef.current *= decay;
+    scrollVYRef.current *= decay;
+    paintCamera?.({ cameraOnly: true });
     notifyChange();
     scrollRafIdRef.current = requestAnimationFrame(animateScroll);
-  }, [redraw, notifyChange, saveViewportState]);
+  }, [paintCamera, notifyChange, saveViewportState]);
 
   // ── Start wheel / trackpad scroll gesture ──
   const startScroll = useCallback(
@@ -146,8 +189,9 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       if (zoomRafIdRef.current !== null) {
         cancelAnimationFrame(zoomRafIdRef.current);
         zoomRafIdRef.current = null;
+        lastZoomTimeRef.current = null;
         targetScaleRef.current = scaleRef.current;
-        setScaleState?.(scaleRef.current);
+        updateScaleUiThrottled(scaleRef.current, performance.now(), true);
         if (zoomStartViewportRef.current) {
           const start = zoomStartViewportRef.current;
           const ds = Math.abs(scaleRef.current - start.scale);
@@ -171,10 +215,11 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       scrollVXRef.current += dx * 0.05;
       scrollVYRef.current += dy * 0.05;
       if (!scrollRafIdRef.current) {
+        lastScrollTimeRef.current = performance.now();
         scrollRafIdRef.current = requestAnimationFrame(animateScroll);
       }
     },
-    [animateScroll, setScaleState, saveViewportState]
+    [animateScroll, updateScaleUiThrottled, saveViewportState]
   );
 
   // ── Instant cancellation of viewport animations (Zoom & Inertia Scroll) ──
@@ -183,8 +228,9 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     if (zoomRafIdRef.current !== null) {
       cancelAnimationFrame(zoomRafIdRef.current);
       zoomRafIdRef.current = null;
+      lastZoomTimeRef.current = null;
       targetScaleRef.current = scaleRef.current;
-      setScaleState?.(scaleRef.current);
+      updateScaleUiThrottled(scaleRef.current, performance.now(), true);
       if (zoomStartViewportRef.current) {
         const start = zoomStartViewportRef.current;
         const ds = Math.abs(scaleRef.current - start.scale);
@@ -200,6 +246,7 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     if (scrollRafIdRef.current !== null) {
       cancelAnimationFrame(scrollRafIdRef.current);
       scrollRafIdRef.current = null;
+      lastScrollTimeRef.current = null;
       scrollVXRef.current = 0;
       scrollVYRef.current = 0;
       if (scrollStartViewportRef.current) {
@@ -216,7 +263,7 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     if (canceled) {
       notifyChange();
     }
-  }, [notifyChange, setScaleState, saveViewportState]);
+  }, [notifyChange, updateScaleUiThrottled, saveViewportState]);
 
   // ── Smooth zoom at point ──
   const zoomAt = useCallback((sx: number, sy: number, newScale: number) => {
@@ -228,13 +275,19 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     notifyChange();
   }, [notifyChange]);
 
-  const animateZoom = useCallback(() => {
+  const animateZoom = useCallback((now: number) => {
+    const dtFrames = lastZoomTimeRef.current === null
+      ? 1
+      : Math.min(3.0, Math.max(0.1, (now - lastZoomTimeRef.current) / FRAME_MS_60HZ));
+    lastZoomTimeRef.current = now;
+
     const diff = targetScaleRef.current - scaleRef.current;
     if (Math.abs(diff) < 0.0003) {
       zoomAt(zoomOriginXRef.current, zoomOriginYRef.current, targetScaleRef.current);
-      redraw?.();
-      setScaleState?.(targetScaleRef.current);
+      paintCamera?.({ cameraOnly: true });
+      updateScaleUiThrottled(targetScaleRef.current, now, true);
       zoomRafIdRef.current = null;
+      lastZoomTimeRef.current = null;
       notifyChange();
 
       // Settle zoom history checkpoint
@@ -250,11 +303,13 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       }
       return;
     }
-    zoomAt(zoomOriginXRef.current, zoomOriginYRef.current, scaleRef.current + diff * 0.16);
-    redraw?.();
-    setScaleState?.(scaleRef.current);
+
+    const alpha = 1 - Math.pow(1 - 0.16, dtFrames);
+    zoomAt(zoomOriginXRef.current, zoomOriginYRef.current, scaleRef.current + diff * alpha);
+    paintCamera?.({ cameraOnly: true });
+    updateScaleUiThrottled(scaleRef.current, now, false);
     zoomRafIdRef.current = requestAnimationFrame(animateZoom);
-  }, [zoomAt, redraw, setScaleState, notifyChange, saveViewportState]);
+  }, [zoomAt, paintCamera, updateScaleUiThrottled, notifyChange, saveViewportState]);
 
   const animateToViewport = useCallback((target: ViewportState) => {
     // Stop ongoing animations
@@ -266,8 +321,14 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
     }
     
     targetScaleRef.current = target.scale;
+    let lastTime: number | null = performance.now();
     
-    const animateTransition = () => {
+    const animateTransition = (now: number) => {
+      const dtFrames = lastTime === null
+        ? 1
+        : Math.min(3.0, Math.max(0.1, (now - lastTime) / FRAME_MS_60HZ));
+      lastTime = now;
+
       const diffX = target.panX - panXRef.current;
       const diffY = target.panY - panYRef.current;
       const diffScale = target.scale - scaleRef.current;
@@ -276,24 +337,25 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
         panXRef.current = target.panX;
         panYRef.current = target.panY;
         scaleRef.current = target.scale;
-        redraw?.();
-        setScaleState?.(target.scale);
+        paintCamera?.({ cameraOnly: true });
+        updateScaleUiThrottled(target.scale, now, true);
         zoomRafIdRef.current = null;
         notifyChange();
         return;
       }
       
-      panXRef.current += diffX * 0.2;
-      panYRef.current += diffY * 0.2;
-      scaleRef.current += diffScale * 0.2;
+      const alpha = 1 - Math.pow(1 - 0.2, dtFrames);
+      panXRef.current += diffX * alpha;
+      panYRef.current += diffY * alpha;
+      scaleRef.current += diffScale * alpha;
       
-      redraw?.();
-      setScaleState?.(scaleRef.current);
+      paintCamera?.({ cameraOnly: true });
+      updateScaleUiThrottled(scaleRef.current, now, false);
       zoomRafIdRef.current = requestAnimationFrame(animateTransition);
     };
     
     zoomRafIdRef.current = requestAnimationFrame(animateTransition);
-  }, [cancelViewportAnimations, redraw, setScaleState, notifyChange]);
+  }, [cancelViewportAnimations, paintCamera, updateScaleUiThrottled, notifyChange]);
 
   const undoViewport = useCallback(() => {
     cancelViewportAnimations();
@@ -337,6 +399,7 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       if (scrollRafIdRef.current !== null) {
         cancelAnimationFrame(scrollRafIdRef.current);
         scrollRafIdRef.current = null;
+        lastScrollTimeRef.current = null;
         scrollVXRef.current = 0;
         scrollVYRef.current = 0;
         if (scrollStartViewportRef.current) {
@@ -363,6 +426,7 @@ export function useViewport({ canvasRef, redraw, setScaleState, initialViewport,
       const factor = Math.exp(-delta * 0.001);
       targetScaleRef.current = Math.min(30, Math.max(0.05, targetScaleRef.current * factor));
       if (!zoomRafIdRef.current) {
+        lastZoomTimeRef.current = performance.now();
         zoomRafIdRef.current = requestAnimationFrame(animateZoom);
       }
     },

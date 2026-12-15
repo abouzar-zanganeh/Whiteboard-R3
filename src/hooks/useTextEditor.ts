@@ -10,7 +10,7 @@ import {
   layoutMindMapTree 
 } from '../utils/mindmap';
 import { resolveCollisionPushes } from '../utils/collisions';
-import { hitTest } from '../utils/geometry';
+import { hitTest, getLocalBounds, getBoundsCenter, rotatePoint } from '../utils/geometry';
 
 export interface UseTextEditorProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -45,7 +45,7 @@ export interface UseTextEditorProps {
   doRedo: () => void;
   textInputRef: RefObject<HTMLTextAreaElement | null>;
   textBackdropRef: RefObject<HTMLDivElement | null>;
-  textPosRef: RefObject<{ x: number; y: number; dir: 'ltr' | 'rtl'; _screenX: number; _fontSize: number; isMindMap?: boolean } | null>;
+  textPosRef: RefObject<{ x: number; y: number; dir: 'ltr' | 'rtl'; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number } | null>;
   updateTextPos: (pos: any) => void;
   previousTextRef: RefObject<string>;
   editingStrokeSnapshotRef: RefObject<TextStroke | null>;
@@ -99,6 +99,7 @@ export const useTextEditor = ({
 }: UseTextEditorProps) => {
 
   const lastFocusedTimeRef = useRef<number>(0);
+  const TEXT_BOX_INSET = 5; // 4px p-1 padding + 1px border
 
   const forceBlurTextarea = () => {
     lastFocusedTimeRef.current = 0;
@@ -107,7 +108,7 @@ export const useTextEditor = ({
 
   const autoResizeTextarea = (
     allowShrink = false,
-    customPos?: { x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean },
+    customPos?: { x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number },
     e?: React.SyntheticEvent
   ) => {
     const ta = textInputRef.current;
@@ -145,15 +146,32 @@ export const useTextEditor = ({
       : Math.max(contentWidth + 2, oldWidth, 120);
 
     const sp = worldToScreen(activePos.x, activePos.y);
+    const fontSize = activePos._fontSize * scaleRef.current!;
+    const lineBoxH = fontSize * 1.5;
+    const baselineOffset = (lineBoxH - fontSize) / 2 + fontSize * 0.93 + 3;
 
     if (activePos.dir === 'rtl' && !activePos.isMindMap) {
-      ta.style.left = `${sp.x - w}px`;
+      ta.style.left = `${sp.x - w + TEXT_BOX_INSET}px`;
     } else {
-      ta.style.left = `${sp.x}px`;
+      ta.style.left = `${sp.x - TEXT_BOX_INSET}px`;
     }
+    ta.style.top = `${sp.y - baselineOffset}px`;
 
     ta.style.width = `${w}px`;
     ta.style.height = `${contentHeight}px`;
+
+    const rot = activePos.rotation || 0;
+    if (rot) {
+      const originX =
+        activePos.dir === 'rtl' && !activePos.isMindMap
+          ? w - TEXT_BOX_INSET
+          : TEXT_BOX_INSET;
+      ta.style.transformOrigin = `${originX}px ${baselineOffset}px`;
+      ta.style.transform = `rotate(${rot}rad)`;
+    } else {
+      ta.style.transformOrigin = '';
+      ta.style.transform = '';
+    }
     
     // Restore scroll immediately
     window.scrollTo(sx, sy);
@@ -175,9 +193,9 @@ export const useTextEditor = ({
 
     if (currentTextPos.dir === 'rtl' && !currentTextPos.isMindMap) {
       const w = ta.offsetWidth;
-      ta.style.left = `${sp.x - w}px`;
+      ta.style.left = `${sp.x - w + TEXT_BOX_INSET}px`;
     } else {
-      ta.style.left = `${sp.x}px`;
+      ta.style.left = `${sp.x - TEXT_BOX_INSET}px`;
     }
 
     const lineBoxH = fontSize * 1.5;
@@ -197,7 +215,16 @@ export const useTextEditor = ({
     const s = strokesRef.current![hitIndex] as TextStroke;
     editingStrokeSnapshotRef.current = JSON.parse(JSON.stringify(s));
     delete (editingStrokeSnapshotRef.current as any)._editing;
-    const screenAnchor = worldToScreen(s.x, s.y);
+
+    const rot = !s.isMindMap ? (s.rotation || 0) : 0;
+    const ctx2d = canvas.getContext('2d');
+    const lb = rot ? getLocalBounds(s, ctx2d) : null;
+    const anchorWorld =
+      rot && lb
+        ? rotatePoint({ x: s.x, y: s.y }, getBoundsCenter(lb), rot)
+        : { x: s.x, y: s.y };
+
+    const screenAnchor = worldToScreen(anchorWorld.x, anchorWorld.y);
     const strokeFontSize = s.fontSize ?? (s.size * 6 + 10);
     const screenFontSize = strokeFontSize * scaleRef.current!;
     setFontSize?.(strokeFontSize);
@@ -227,21 +254,23 @@ export const useTextEditor = ({
         _screenX: number;
         _fontSize: number;
         isMindMap?: boolean;
+        rotation?: number;
       } = {
-        x: s.x,
-        y: s.y,
+        x: anchorWorld.x,
+        y: anchorWorld.y,
         dir: s.dir || 'ltr',
         _screenX: screenAnchor.x,
         _fontSize: strokeFontSize,
         isMindMap: s.isMindMap,
+        rotation: rot || undefined,
       };
       updateTextPos(newPos);
       s._editing = true;
 
       if (s.dir === 'rtl' && !s.isMindMap) {
-        textInputRef.current.style.left = `${screenAnchor.x - 120}px`;
+        textInputRef.current.style.left = `${screenAnchor.x - 120 + TEXT_BOX_INSET}px`;
       } else {
-        textInputRef.current.style.left = `${screenAnchor.x}px`;
+        textInputRef.current.style.left = `${screenAnchor.x - TEXT_BOX_INSET}px`;
       }
       textInputRef.current.style.top = `${screenAnchor.y - baselineOffset}px`;
 
@@ -261,6 +290,8 @@ export const useTextEditor = ({
         }
         autoResizeTextarea(false, newPos);
       }
+
+      redraw();
     }
   };
 
@@ -287,16 +318,33 @@ export const useTextEditor = ({
         }
 
         const existingFontSize = (strokesRef.current![editIdx] as TextStroke).fontSize ?? ((strokesRef.current![editIdx] as TextStroke).size * 6 + 10);
-        strokesRef.current![editIdx] = {
-          ...strokesRef.current![editIdx],
+        const updatedStroke: TextStroke = {
+          ...(strokesRef.current![editIdx] as TextStroke),
           text: val,
           charColors: charColorsRef.current ? [...charColorsRef.current] : undefined,
           dir: currentTextPos.dir,
           color: strokesRef.current![editIdx].color,
           size: strokesRef.current![editIdx].size,
           fontSize: currentTextPos._fontSize || existingFontSize,
-        } as TextStroke;
-        delete strokesRef.current![editIdx]._editing;
+        };
+        delete updatedStroke._editing;
+
+        const rot = !updatedStroke.isMindMap ? (updatedStroke.rotation || 0) : 0;
+        if (rot) {
+          const ctx2d = canvasRef.current?.getContext('2d') || undefined;
+          const lbNew = getLocalBounds(updatedStroke, ctx2d);
+          if (lbNew) {
+            const currAnchor = rotatePoint(
+              { x: updatedStroke.x, y: updatedStroke.y },
+              getBoundsCenter(lbNew),
+              rot
+            );
+            updatedStroke.x += currentTextPos.x - currAnchor.x;
+            updatedStroke.y += currentTextPos.y - currAnchor.y;
+          }
+        }
+
+        strokesRef.current![editIdx] = updatedStroke;
         targetSelectionIdx = editIdx;
       } else {
         const newTextStroke: TextStroke = {
@@ -335,10 +383,14 @@ export const useTextEditor = ({
     if (textInputRef.current) {
       textInputRef.current.style.display = 'none';
       textInputRef.current.value = '';
+      textInputRef.current.style.transform = '';
+      textInputRef.current.style.transformOrigin = '';
     }
     if (textBackdropRef.current) {
       textBackdropRef.current.style.display = 'none';
       textBackdropRef.current.innerHTML = '';
+      textBackdropRef.current.style.transform = '';
+      textBackdropRef.current.style.transformOrigin = '';
     }
     updateTextPos(null);
     cleanEmptyMindMapNodes(strokesRef.current!);
@@ -401,6 +453,8 @@ export const useTextEditor = ({
     textInputRef.current!.style.fontSize = `${fontSize}px`;
     textInputRef.current!.style.width = '120px';
     textInputRef.current!.style.height = 'auto';
+    textInputRef.current!.style.transform = '';
+    textInputRef.current!.style.transformOrigin = '';
     textInputRef.current!.value = '';
 
     const textDir = isOneShot ? 'rtl' : 'ltr';
@@ -411,6 +465,7 @@ export const useTextEditor = ({
       dir: 'ltr' | 'rtl';
       _screenX: number;
       _fontSize: number;
+      rotation?: number;
     } = {
       x: wp.x,
       y: wp.y,
@@ -423,11 +478,11 @@ export const useTextEditor = ({
     if (textDir === 'rtl') {
       textInputRef.current!.dir = 'rtl';
       textInputRef.current!.style.textAlign = 'right';
-      textInputRef.current!.style.left = `${sp.x - 120}px`;
+      textInputRef.current!.style.left = `${sp.x - 120 + TEXT_BOX_INSET}px`;
     } else {
       textInputRef.current!.dir = 'ltr';
       textInputRef.current!.style.textAlign = 'left';
-      textInputRef.current!.style.left = `${sp.x}px`;
+      textInputRef.current!.style.left = `${sp.x - TEXT_BOX_INSET}px`;
     }
 
     const lineBoxH = fontSize * 1.5;
@@ -606,8 +661,16 @@ export const useTextEditor = ({
         }
       }
       strokesRef.current!.forEach(s => delete s._editing);
-      if (textInputRef.current) textInputRef.current.style.display = 'none';
-      if (textBackdropRef.current) textBackdropRef.current.style.display = 'none';
+      if (textInputRef.current) {
+        textInputRef.current.style.display = 'none';
+        textInputRef.current.style.transform = '';
+        textInputRef.current.style.transformOrigin = '';
+      }
+      if (textBackdropRef.current) {
+        textBackdropRef.current.style.display = 'none';
+        textBackdropRef.current.style.transform = '';
+        textBackdropRef.current.style.transformOrigin = '';
+      }
       updateTextPos(null);
       cleanEmptyMindMapNodes(strokesRef.current!);
       redraw();
@@ -690,6 +753,20 @@ export const useTextEditor = ({
 
     if (editIdx !== -1) {
       const editingStroke = strokesRef.current![editIdx] as TextStroke;
+      const rot = !editingStroke.isMindMap ? (editingStroke.rotation || 0) : 0;
+
+      if (rot && textPosRef.current) {
+        const lbNew = getLocalBounds(editingStroke, ctx);
+        if (lbNew) {
+          const currAnchor = rotatePoint(
+            { x: editingStroke.x, y: editingStroke.y },
+            getBoundsCenter(lbNew),
+            rot
+          );
+          editingStroke.x += textPosRef.current.x - currAnchor.x;
+          editingStroke.y += textPosRef.current.y - currAnchor.y;
+        }
+      }
 
       if (editingStroke.isMindMap && editingStroke.mindMapId) {
         layoutMindMapTree(editingStroke.mindMapId, strokesRef.current!, ctx);
@@ -700,10 +777,16 @@ export const useTextEditor = ({
       }
 
       if (textPosRef.current) {
-        if (textPosRef.current.x !== editingStroke.x || textPosRef.current.y !== editingStroke.y) {
-          textPosRef.current.x = editingStroke.x;
-          textPosRef.current.y = editingStroke.y;
-          const screenAnchor = worldToScreen(editingStroke.x, editingStroke.y);
+        const lbAfter = rot ? getLocalBounds(editingStroke, ctx) : null;
+        const nextAnchor =
+          rot && lbAfter
+            ? rotatePoint({ x: editingStroke.x, y: editingStroke.y }, getBoundsCenter(lbAfter), rot)
+            : { x: editingStroke.x, y: editingStroke.y };
+
+        if (textPosRef.current.x !== nextAnchor.x || textPosRef.current.y !== nextAnchor.y) {
+          textPosRef.current.x = nextAnchor.x;
+          textPosRef.current.y = nextAnchor.y;
+          const screenAnchor = worldToScreen(nextAnchor.x, nextAnchor.y);
           textPosRef.current._screenX = screenAnchor.x;
         }
       }

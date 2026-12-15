@@ -260,12 +260,13 @@ export default function WhiteboardModals({
       <input
         type="color"
         id="swatch-color-picker"
-        value={menuTargetIdx !== -1 ? swatches[menuTargetIdx] : '#1A1A1A'}
+        value={(menuTargetIdx !== -1 && swatches[menuTargetIdx] ? swatches[menuTargetIdx] : '#1A1A1A').toLowerCase()}
         onChange={e => {
           if (menuTargetIdx !== -1) {
-            const newColor = e.target.value;
+            const newColor = e.target.value.toUpperCase();
+            const prevColor = swatches[menuTargetIdx];
             updateSwatchAtIndex(menuTargetIdx, newColor);
-            if (activeColor === swatches[menuTargetIdx]) {
+            if (activeColor?.toLowerCase() === prevColor?.toLowerCase()) {
               setActiveColor(newColor);
             }
           }

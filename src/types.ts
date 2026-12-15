@@ -3,6 +3,7 @@ export type ToolType = 'pen' | 'line' | 'rect' | 'circle' | 'arrow' | 'text' | '
 export interface BaseStroke {
   color: string;
   size: number;
+  rotation?: number;
   _editing?: boolean;
   groupId?: string;
   id?: string;

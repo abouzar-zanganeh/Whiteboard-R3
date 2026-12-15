@@ -77,7 +77,41 @@ export function getTableLayout(s: TableStroke, ctx2d?: CanvasRenderingContext2D 
   };
 }
 
-export function getBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
+export const SELECTION_PAD = 6;
+export const ROTATE_HANDLE_OFFSET_PX = 24;
+
+export function isRotatableStroke(s: Stroke | null | undefined): boolean {
+  if (!s) return false;
+  if (s.type === 'eraser' || s.type === 'table') return false;
+  if (s.type === 'text' && (s as TextStroke).isMindMap) return false;
+  return (
+    s.type === 'pen' ||
+    s.type === 'line' ||
+    s.type === 'rect' ||
+    s.type === 'circle' ||
+    s.type === 'arrow' ||
+    s.type === 'text' ||
+    s.type === 'image'
+  );
+}
+
+export function rotatePoint(p: Point, center: Point, angleRad: number): Point {
+  if (!angleRad) return { x: p.x, y: p.y };
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  const dx = p.x - center.x;
+  const dy = p.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}
+
+export function getBoundsCenter(b: Bounds): Point {
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+}
+
+export function getLocalBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
   const pad = Math.max((s.size || 2) * 0.5, 6);
   if (s.type === 'pen') {
     if (!s.points || !s.points.length) return null;
@@ -115,7 +149,7 @@ export function getBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): B
     const fontSize = s.fontSize ?? (s.size * 6 + 10);
     const lines = s.text.split('\n');
     const lineH = fontSize * 1.5;
-    
+
     let maxW = 10;
     if (ctx2d) {
       ctx2d.save();
@@ -154,6 +188,36 @@ export function getBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): B
     };
   }
   return null;
+}
+
+export function getBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
+  const lb = getLocalBounds(s, ctx2d);
+  if (!lb) return null;
+  const rot = isRotatableStroke(s) ? (s.rotation || 0) : 0;
+  if (!rot) return lb;
+
+  const center = getBoundsCenter(lb);
+  const corners = [
+    rotatePoint({ x: lb.x, y: lb.y }, center, rot),
+    rotatePoint({ x: lb.x + lb.w, y: lb.y }, center, rot),
+    rotatePoint({ x: lb.x, y: lb.y + lb.h }, center, rot),
+    rotatePoint({ x: lb.x + lb.w, y: lb.y + lb.h }, center, rot),
+  ];
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const c of corners) {
+    if (c.x < minX) minX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.x > maxX) maxX = c.x;
+    if (c.y > maxY) maxY = c.y;
+  }
+
+  return {
+    x: minX,
+    y: minY,
+    w: maxX - minX,
+    h: maxY - minY,
+  };
 }
 
 export function moveShape(s: Stroke, dx: number, dy: number): void {
@@ -262,20 +326,70 @@ export function getCorners(b: Bounds, pad: number): Point[] {
   ];
 }
 
-export function hitTestCorner(wx: number, wy: number, b: Bounds, scale: number): number {
-  const pad = 6;
+export function getRotateHandlePos(b: Bounds, scale: number): Point {
+  return {
+    x: b.x + b.w / 2,
+    y: b.y - SELECTION_PAD - ROTATE_HANDLE_OFFSET_PX / scale,
+  };
+}
+
+export function hitTestRotateHandle(
+  wx: number,
+  wy: number,
+  s: Stroke,
+  scale: number,
+  ctx2d?: CanvasRenderingContext2D | null
+): boolean {
+  if (!isRotatableStroke(s)) return false;
+  const lb = getLocalBounds(s, ctx2d);
+  if (!lb) return false;
+
+  const rot = s.rotation || 0;
+  const lp = rot ? rotatePoint({ x: wx, y: wy }, getBoundsCenter(lb), -rot) : { x: wx, y: wy };
+  const handlePos = getRotateHandlePos(lb, scale);
+  const hitR = Math.max(18 / scale, 10);
+  return Math.hypot(lp.x - handlePos.x, lp.y - handlePos.y) <= hitR;
+}
+
+export function hitTestCorner(
+  wx: number,
+  wy: number,
+  b: Bounds,
+  scale: number,
+  rotation = 0
+): number {
   const hitR = Math.max(20 / scale, 12);
-  const corners = getCorners(b, pad);
+  const lp = rotation ? rotatePoint({ x: wx, y: wy }, getBoundsCenter(b), -rotation) : { x: wx, y: wy };
+  const corners = getCorners(b, SELECTION_PAD);
   for (let i = 0; i < corners.length; i++) {
-    if (Math.hypot(wx - corners[i].x, wy - corners[i].y) <= hitR) {
+    if (Math.hypot(lp.x - corners[i].x, lp.y - corners[i].y) <= hitR) {
       return i;
     }
   }
   return -1;
 }
 
-export function cornerCursor(handle: number): string {
-  return handle === 0 || handle === 3 ? 'nwse-resize' : 'nesw-resize';
+export function cornerCursor(handle: number, rotation = 0): string {
+  // Base diagonal angle in radians: TL/BR (0,3) -> 45deg, TR/BL (1,2) -> 135deg
+  const baseDeg = handle === 0 || handle === 3 ? 45 : 135;
+  const totalDeg = (((baseDeg + (rotation * 180) / Math.PI) % 180) + 180) % 180;
+  if (totalDeg < 22.5 || totalDeg >= 157.5) return 'ew-resize';
+  if (totalDeg < 67.5) return 'nwse-resize';
+  if (totalDeg < 112.5) return 'ns-resize';
+  return 'nesw-resize';
+}
+
+export function hitTestStroke(
+  s: Stroke,
+  wx: number,
+  wy: number,
+  ctx2d?: CanvasRenderingContext2D | null
+): boolean {
+  const lb = getLocalBounds(s, ctx2d);
+  if (!lb) return false;
+  const rot = isRotatableStroke(s) ? (s.rotation || 0) : 0;
+  const lp = rot ? rotatePoint({ x: wx, y: wy }, getBoundsCenter(lb), -rot) : { x: wx, y: wy };
+  return lp.x >= lb.x && lp.x <= lb.x + lb.w && lp.y >= lb.y && lp.y <= lb.y + lb.h;
 }
 
 export function hitTest(strokes: Stroke[], wx: number, wy: number, ctx2d?: CanvasRenderingContext2D | null): number {
@@ -289,8 +403,7 @@ export function hitTest(strokes: Stroke[], wx: number, wy: number, ctx2d?: Canva
   for (let i = strokes.length - 1; i >= 0; i--) {
     const s = strokes[i];
     if (isMindMapNodeHidden(s, strokes, strokeMap)) continue;
-    const b = getBounds(s, ctx2d);
-    if (b && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+    if (hitTestStroke(s, wx, wy, ctx2d)) {
       return i;
     }
   }
@@ -304,6 +417,58 @@ export function boundsOverlap(b1: Bounds, b2: Bounds): boolean {
     b1.y < b2.y + b2.h &&
     b1.y + b1.h > b2.y
   );
+}
+
+export function strokeOverlapsBounds(
+  s: Stroke,
+  rect: Bounds,
+  ctx2d?: CanvasRenderingContext2D | null
+): boolean {
+  const lb = getLocalBounds(s, ctx2d);
+  if (!lb) return false;
+  const rot = isRotatableStroke(s) ? (s.rotation || 0) : 0;
+  if (!rot) return boundsOverlap(rect, lb);
+
+  const center = getBoundsCenter(lb);
+  const obbCorners = [
+    rotatePoint({ x: lb.x, y: lb.y }, center, rot),
+    rotatePoint({ x: lb.x + lb.w, y: lb.y }, center, rot),
+    rotatePoint({ x: lb.x + lb.w, y: lb.y + lb.h }, center, rot),
+    rotatePoint({ x: lb.x, y: lb.y + lb.h }, center, rot),
+  ];
+  const rectCorners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+
+  const axes: Point[] = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: Math.cos(rot), y: Math.sin(rot) },
+    { x: -Math.sin(rot), y: Math.cos(rot) },
+  ];
+
+  for (const axis of axes) {
+    let minA = Infinity, maxA = -Infinity;
+    for (const p of obbCorners) {
+      const proj = p.x * axis.x + p.y * axis.y;
+      if (proj < minA) minA = proj;
+      if (proj > maxA) maxA = proj;
+    }
+    let minB = Infinity, maxB = -Infinity;
+    for (const p of rectCorners) {
+      const proj = p.x * axis.x + p.y * axis.y;
+      if (proj < minB) minB = proj;
+      if (proj > maxB) maxB = proj;
+    }
+    if (maxA <= minB || maxB <= minA) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**

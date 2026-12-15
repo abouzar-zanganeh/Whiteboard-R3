@@ -19,6 +19,7 @@ import { useMarqueeSelection } from '../hooks/useMarqueeSelection';
 import { useGrouping } from '../hooks/useGrouping';
 import { useClipboard } from '../hooks/useClipboard';
 import { useShapeResize } from '../hooks/useShapeResize';
+import { useShapeRotate } from '../hooks/useShapeRotate';
 import { useShapeDraft } from '../hooks/useShapeDraft';
 import { useSpringPhysics } from '../hooks/useSpringPhysics';
 import { useMindMapTree } from '../hooks/useMindMapTree';
@@ -182,9 +183,13 @@ export default function Whiteboard({
 
   const strokesRef = useRef<Stroke[]>(initialStrokes);
 
-  const stableRedrawRef = useRef<() => void>(() => {});
-  const stableRedraw = useCallback(() => {
-    stableRedrawRef.current();
+  const stableRedrawRef = useRef<(options?: { cameraOnly?: boolean }) => void>(() => {});
+  const stableRedraw = useCallback((options?: { cameraOnly?: boolean }) => {
+    stableRedrawRef.current(options);
+  }, []);
+  const stableRedrawNowRef = useRef<(options?: { cameraOnly?: boolean }) => void>(() => {});
+  const stableRedrawNow = useCallback((options?: { cameraOnly?: boolean }) => {
+    stableRedrawNowRef.current(options);
   }, []);
 
   const [activeColor, setActiveColor] = useState<string>(() =>
@@ -311,6 +316,7 @@ export default function Whiteboard({
   } = useViewport({
     canvasRef,
     redraw: stableRedraw,
+    redrawNow: stableRedrawNow,
     setScaleState,
     initialViewport,
     onViewportChange: (vp) => {
@@ -409,7 +415,7 @@ export default function Whiteboard({
     startSpringAnimation,
     getNodeDepth,
   } = useSpringPhysics({
-    redraw: stableRedraw,
+    redraw: stableRedrawNow,
     persistStrokes: () => persistStrokesRef.current(),
   });
 
@@ -465,6 +471,7 @@ export default function Whiteboard({
     textInputRef,
     isPanningRef,
     redraw: stableRedraw,
+    redrawNow: stableRedrawNow,
     notifyChange,
     saveViewportState,
     enableAutoPan: settings.enableAutoPan,
@@ -1078,7 +1085,7 @@ export default function Whiteboard({
     redoStackRef,
     canvasRef,
     updateSelection,
-    redraw: stableRedraw,
+    redraw: stableRedrawNow,
     persistStrokes: () => persistStrokesRef.current(),
   });
 
@@ -1114,7 +1121,7 @@ export default function Whiteboard({
   floatingMindMapNodeIdRef.current = activeMindMapStep?.nodeId || null;
 
   // ── Canvas Renderer Hook (Viewport Culling & Redraw Loop) ──
-  const { redraw } = useCanvasRenderer({
+  const { redraw, redrawNow } = useCanvasRenderer({
     canvasRef,
     pdfLayerRef,
     pdfAudioLayerRef,
@@ -1144,6 +1151,7 @@ export default function Whiteboard({
   });
 
   stableRedrawRef.current = redraw;
+  stableRedrawNowRef.current = redrawNow;
 
   const handleSelectTool = (tool: ToolType) => {
     if (isSamplingColor) {
@@ -1160,12 +1168,10 @@ export default function Whiteboard({
     redraw();
   };
 
-  // Re-sync active text editing backdrop and default stroke colors when theme changes
+  // Re-sync active text editing backdrop when theme or text backdrop dependencies change
   useEffect(() => {
     syncTextBackdrop();
-    setActiveColor(prev => adaptColorForTheme(prev, resolvedDark));
-    stableRedraw();
-  }, [resolvedDark, syncTextBackdrop, adaptColorForTheme, stableRedraw]);
+  }, [resolvedDark, syncTextBackdrop]);
 
   const commitTextRef = useRef<() => void>(() => {});
 
@@ -1659,6 +1665,22 @@ export default function Whiteboard({
     persistStrokes,
   });
 
+  // ── Shape Rotate Hook ──
+  const {
+    isRotatingRef,
+    tryStartRotate,
+    handleRotateMove,
+    finishRotate,
+  } = useShapeRotate({
+    strokesRef,
+    selectedIndicesRef,
+    scaleRef,
+    undoStackRef,
+    redoStackRef,
+    redraw,
+    persistStrokes,
+  });
+
   // ── Multi-Touch Gestures Hook (Pinch-to-Zoom & Touch Navigation) ──
   const { isPinchingRef } = useMultiTouchGestures({
     canvasRef,
@@ -1677,6 +1699,7 @@ export default function Whiteboard({
     setMarqueeBounds,
     isDraggingSelectionRef,
     isResizingRef,
+    isRotatingRef,
     isPanningRef,
     setIsPanningState,
     longPressTimerRef,
@@ -1752,6 +1775,10 @@ export default function Whiteboard({
     tryStartResize,
     handleResizeMove,
     finishResize,
+    isRotatingRef,
+    tryStartRotate,
+    handleRotateMove,
+    finishRotate,
     mmDropTargetIdRef,
     stopSpringAnimation,
     startSpringAnimation,
@@ -2164,6 +2191,9 @@ export default function Whiteboard({
         }}
         onPointerLeave={() => {
           lastMouseWorldPosRef.current = null;
+          if (canvasRef.current && !isRotatingRef.current && !isResizingRef.current) {
+            canvasRef.current.style.cursor = '';
+          }
         }}
         onPointerUp={(e) => {
           handlePointerUp(e);

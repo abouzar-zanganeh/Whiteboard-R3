@@ -13,11 +13,46 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.3.0';
-export const CURRENT_BUILD = 322;
-export const CURRENT_BUILD_NUMBER = 322;
+export const CURRENT_VERSION = '4.4.1';
+export const CURRENT_BUILD = 328;
+export const CURRENT_BUILD_NUMBER = 328;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.4.1',
+    build: 328,
+    date: '2026-12-15',
+    title: 'High-Efficiency Canvas Navigation & Frame Pacing',
+    type: 'patch',
+    highlights: [
+      'Coalesced canvas redraw scheduling to eliminate duplicate repaints on high-polling mice and touchscreens.',
+      'Skipped unnecessary mind-map layout passes and throttled React zoom HUD updates during active panning and zooming.',
+      'Added delta-time normalization to scroll inertia, zoom interpolation, and caret auto-pan animations for consistent feel across display refresh rates.'
+    ],
+    changes: [
+      { type: 'improvement', description: 'Coalesced event-driven canvas redraws to at most one paint per display frame while keeping animation loops synchronous.' },
+      { type: 'improvement', description: 'Added camera-only redraw tracking to bypass mind-map tree layout recalculations during pure pan and zoom navigation.' },
+      { type: 'improvement', description: 'Throttled zoom percentage state updates to 100 ms intervals during active wheel and pinch zooming, flushing the exact scale on settle.' },
+      { type: 'improvement', description: 'Normalized momentum scrolling, zoom easing, viewport transitions, and caret auto-panning with frame delta time.' }
+    ]
+  },
+  {
+    version: '4.4.0',
+    build: 326,
+    date: '2026-12-15',
+    title: 'Element Rotation & Rotated Text Editing',
+    type: 'minor',
+    highlights: [
+      'Added a top-center lollipop rotation handle for single-selected drawing elements, images, and standard text boxes.',
+      'Upgraded selection boxes, point hit-testing, marquee overlap, and corner scaling to operate in each element\'s oriented local coordinate space.',
+      'Added rotated text overlay editing so double-clicking rotated text keeps both the input and colored text backdrop aligned at the element\'s angle.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added element rotation support for drawing elements (pen, line, rect, circle, arrow), images, and standard text via a top-center lollipop handle with undo/redo history and cursor feedback.' },
+      { type: 'improvement', description: 'Updated selection box rendering, point hit-testing, marquee selection, and corner scaling to follow rotated element orientation without skewing.' },
+      { type: 'feature', description: 'Rotated the text editor overlay and colored character backdrop in-place when editing rotated text boxes.' }
+    ]
+  },
   {
     version: '4.3.0',
     build: 322,

@@ -10,7 +10,7 @@ export interface UseMultiTouchGesturesProps {
   panXRef: React.MutableRefObject<number>;
   panYRef: React.MutableRefObject<number>;
   setScaleState: (scale: number) => void;
-  redraw: () => void;
+  redraw: (options?: { cameraOnly?: boolean }) => void;
 
   // Single-finger interaction states to abort during multi-touch gestures
   isDrawingRef: React.MutableRefObject<boolean>;
@@ -20,6 +20,7 @@ export interface UseMultiTouchGesturesProps {
   setMarqueeBounds: (bounds: Bounds | null) => void;
   isDraggingSelectionRef: React.MutableRefObject<boolean>;
   isResizingRef: React.MutableRefObject<boolean>;
+  isRotatingRef?: React.MutableRefObject<boolean>;
   isPanningRef: React.MutableRefObject<boolean>;
   setIsPanningState: (p: boolean) => void;
   longPressTimerRef?: React.MutableRefObject<NodeJS.Timeout | number | null>;
@@ -48,6 +49,7 @@ export function useMultiTouchGestures({
   setMarqueeBounds,
   isDraggingSelectionRef,
   isResizingRef,
+  isRotatingRef,
   isPanningRef,
   setIsPanningState,
   longPressTimerRef,
@@ -66,6 +68,7 @@ export function useMultiTouchGestures({
   const pinchStartPanYRef = useRef(0);
   const pinchStartMidXRef = useRef(0);
   const pinchStartMidYRef = useRef(0);
+  const lastScaleUiUpdateRef = useRef(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -94,6 +97,9 @@ export function useMultiTouchGestures({
         }
         if (isResizingRef.current) {
           isResizingRef.current = false;
+        }
+        if (isRotatingRef?.current) {
+          isRotatingRef.current = false;
         }
         if (isPanningRef.current) {
           isPanningRef.current = false;
@@ -172,8 +178,12 @@ export function useMultiTouchGestures({
         panXRef.current = newPanX;
         panYRef.current = newPanY;
 
-        setScaleState(newScale);
-        redraw();
+        const now = performance.now();
+        if (now - lastScaleUiUpdateRef.current >= 100) {
+          lastScaleUiUpdateRef.current = now;
+          setScaleState(newScale);
+        }
+        redraw({ cameraOnly: true });
       } else if (e.touches.length === 1 && isDrawingRef.current) {
         if (e.cancelable) e.preventDefault();
       }
@@ -182,6 +192,8 @@ export function useMultiTouchGestures({
     const handleTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) {
         if (isPinchingRef.current) {
+          lastScaleUiUpdateRef.current = performance.now();
+          setScaleState(scaleRef.current);
           const ds = Math.abs(scaleRef.current - pinchStartScaleRef.current);
           const dx = Math.abs(panXRef.current - pinchStartPanXRef.current);
           const dy = Math.abs(panYRef.current - pinchStartPanYRef.current);

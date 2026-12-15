@@ -1,5 +1,12 @@
 import { Stroke, TableStroke, ImageStroke } from '../types';
-import { getBounds, getTableLayout } from './geometry';
+import {
+  getLocalBounds,
+  getBoundsCenter,
+  getRotateHandlePos,
+  getTableLayout,
+  isRotatableStroke,
+  SELECTION_PAD,
+} from './geometry';
 import { renderMindMapNodeBox } from './mindmap';
 import { getEffectiveTextColor, getEffectiveCharColor, getEffectiveStrokeColor } from './textColor';
 
@@ -167,6 +174,15 @@ export function renderShape(
 ): void {
   const effectiveColor = getEffectiveStrokeColor(s.color, isDark);
   ctx.save();
+  if (isRotatableStroke(s) && s.rotation) {
+    const lb = getLocalBounds(s, ctx);
+    if (lb) {
+      const center = getBoundsCenter(lb);
+      ctx.translate(center.x, center.y);
+      ctx.rotate(s.rotation);
+      ctx.translate(-center.x, -center.y);
+    }
+  }
   ctx.strokeStyle = effectiveColor;
   ctx.fillStyle = effectiveColor;
   ctx.lineWidth = s.size;
@@ -325,25 +341,55 @@ export function drawSelectionBox(
   ctx: CanvasRenderingContext2D,
   s: Stroke,
   scale: number,
-  ctx2dForBounds?: CanvasRenderingContext2D | null
+  ctx2dForBounds?: CanvasRenderingContext2D | null,
+  showRotateHandle = false
 ): void {
-  const b = getBounds(s, ctx2dForBounds);
+  const b = getLocalBounds(s, ctx2dForBounds);
   if (!b) return;
-  const pad = 6;
+  const pad = SELECTION_PAD;
   ctx.save();
+  if (isRotatableStroke(s) && s.rotation) {
+    const center = getBoundsCenter(b);
+    ctx.translate(center.x, center.y);
+    ctx.rotate(s.rotation);
+    ctx.translate(-center.x, -center.y);
+  }
   ctx.strokeStyle = 'rgba(59, 130, 246, 0.4)';
   ctx.lineWidth = 1.5 / scale;
   ctx.setLineDash([5 / scale, 3 / scale]);
   ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
   ctx.setLineDash([]);
-  
+
+  // Top-center lollipop rotation handle for single-selected rotatable elements
+  if (showRotateHandle && isRotatableStroke(s)) {
+    const topCenterX = b.x + b.w / 2;
+    const topCenterY = b.y - pad;
+    const handlePos = getRotateHandlePos(b, scale);
+
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.55)';
+    ctx.lineWidth = 1.5 / scale;
+    ctx.beginPath();
+    ctx.moveTo(topCenterX, topCenterY);
+    ctx.lineTo(handlePos.x, handlePos.y);
+    ctx.stroke();
+
+    const rotRadius = 4.5 / scale;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.75)';
+    ctx.lineWidth = 1.5 / scale;
+    ctx.beginPath();
+    ctx.arc(handlePos.x, handlePos.y, rotRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // corner handles
   const radius = 3.5 / scale;
   const TL = [b.x - pad, b.y - pad];
   const TR = [b.x + b.w + pad, b.y - pad];
   const BL = [b.x - pad, b.y + b.h + pad];
   const BR = [b.x + b.w + pad, b.y + b.h + pad];
-  
+
   [TL, TR, BL, BR].forEach(([hx, hy]) => {
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = 'rgba(59, 130, 246, 0.4)';

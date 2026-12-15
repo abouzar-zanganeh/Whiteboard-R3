@@ -39,12 +39,8 @@ export function isDefaultContrastColor(color: string | undefined): boolean {
   return (
     c === '#1a1a1a' ||
     c === '#111827' ||
-    c === '#000000' ||
-    c === 'black' ||
     c === '#f0f0ee' ||
-    c === '#ffffff' ||
-    c === '#f8fafc' ||
-    c === 'white'
+    c === '#f8fafc'
   );
 }
 

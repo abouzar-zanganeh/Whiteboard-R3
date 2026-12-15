@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { Stroke, Bounds, Point } from '../types';
-import { getBounds, boundsOverlap } from '../utils/geometry';
+import { strokeOverlapsBounds } from '../utils/geometry';
 import { isMindMapNodeHidden } from '../utils/mindmap';
 import { expandGroupIndices } from './useGrouping';
 
@@ -68,8 +68,7 @@ export function useMarqueeSelection({
     strokesRef.current.forEach((stroke, idx) => {
       if (stroke._editing) return;
       if (isMindMapNodeHidden(stroke, strokesRef.current)) return;
-      const b = getBounds(stroke, ctx);
-      if (b && boundsOverlap(mb, b)) {
+      if (strokeOverlapsBounds(stroke, mb, ctx)) {
         overlapped.push(idx);
       }
     });

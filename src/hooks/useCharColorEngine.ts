@@ -10,7 +10,7 @@ export interface UseCharColorEngineOptions {
   activeColorRef: React.MutableRefObject<string>;
   resolvedDarkRef: React.MutableRefObject<boolean>;
   strokesRef: React.MutableRefObject<Stroke[]>;
-  textPosRef: React.MutableRefObject<{ x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean } | null>;
+  textPosRef: React.MutableRefObject<{ x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number } | null>;
   activeTool: ToolType;
   defaultMindMapTheme: string;
   swatches: string[];
@@ -110,6 +110,8 @@ export function useCharColorEngine({
     backdrop.style.fontSize = ta.style.fontSize;
     backdrop.dir = ta.dir;
     backdrop.style.textAlign = ta.style.textAlign;
+    backdrop.style.transformOrigin = ta.style.transformOrigin;
+    backdrop.style.transform = ta.style.transform;
 
     const text = ta.value;
     const colors = charColorsRef.current || [];

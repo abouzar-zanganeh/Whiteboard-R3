@@ -1,10 +1,15 @@
 import React, { useRef } from 'react';
 import { Stroke, ToolType, Bounds, Point, TextStroke, UndoRedoCommand } from '../types';
 import {
-  getBounds,
+  getLocalBounds,
   moveShape,
   hitTest,
-  boundsOverlap,
+  hitTestStroke,
+  hitTestRotateHandle,
+  hitTestCorner,
+  cornerCursor,
+  strokeOverlapsBounds,
+  isRotatableStroke,
   autoGroupStroke,
 } from '../utils/geometry';
 import { getStoredSettings } from '../utils/settings';
@@ -23,7 +28,7 @@ export interface UsePointerHandlersProps {
   strokesRef: React.MutableRefObject<Stroke[]>;
   selectedIndicesRef: React.MutableRefObject<number[]>;
   updateSelection: (indices: number[]) => void;
-  redraw: () => void;
+  redraw: (options?: { cameraOnly?: boolean }) => void;
   persistStrokes: () => void;
 
   // Viewport & Pan/Zoom
@@ -84,11 +89,15 @@ export interface UsePointerHandlersProps {
   isDuplicatingRef: React.MutableRefObject<boolean>;
   strokesSnapshotBeforeDuplicationRef: React.MutableRefObject<Stroke[] | null>;
 
-  // Resizing
+  // Resizing & Rotating
   isResizingRef: React.MutableRefObject<boolean>;
   tryStartResize: (wp: Point, canvas: HTMLCanvasElement, pointerId: number) => boolean;
   handleResizeMove: (wp: Point, shiftKey: boolean, canvasCtx: CanvasRenderingContext2D | null) => boolean;
   finishResize: () => boolean;
+  isRotatingRef?: React.MutableRefObject<boolean>;
+  tryStartRotate?: (wp: Point, canvas: HTMLCanvasElement, pointerId: number) => boolean;
+  handleRotateMove?: (wp: Point) => boolean;
+  finishRotate?: () => boolean;
 
   // Mindmap
   mmDropTargetIdRef: React.MutableRefObject<string | null>;
@@ -194,6 +203,10 @@ export function usePointerHandlers({
   tryStartResize,
   handleResizeMove,
   finishResize,
+  isRotatingRef,
+  tryStartRotate,
+  handleRotateMove,
+  finishRotate,
   mmDropTargetIdRef,
   stopSpringAnimation,
   startSpringAnimation,
@@ -397,6 +410,7 @@ export function usePointerHandlers({
         isMarqueeSelectingRef.current = false;
         if (isZoomMarqueeSelectingRef) isZoomMarqueeSelectingRef.current = false;
         isResizingRef.current = false;
+        if (isRotatingRef) isRotatingRef.current = false;
         marqueeBoundsRef.current = null;
         if (zoomMarqueeBoundsRef) zoomMarqueeBoundsRef.current = null;
         setMarqueeBounds(null);
@@ -563,6 +577,14 @@ export function usePointerHandlers({
         return;
       }
 
+      // Check for rotation lollipop handle (only if a single rotatable element is selected)
+      if (tryStartRotate?.(wp, canvas, e.pointerId)) {
+        startXRef.current = wp.x;
+        startYRef.current = wp.y;
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+
       // Check for resize corners (only if a single element is selected)
       if (tryStartResize(wp, canvas, e.pointerId)) {
         startXRef.current = wp.x;
@@ -576,8 +598,7 @@ export function usePointerHandlers({
       for (let i = strokesRef.current.length - 1; i >= 0; i--) {
         const s = strokesRef.current[i];
         if (isMindMapNodeHidden(s, strokesRef.current)) continue;
-        const b = getBounds(s, ctx);
-        if (b && wp.x >= b.x && wp.x <= b.x + b.w && wp.y >= b.y && wp.y <= b.y + b.h) {
+        if (hitTestStroke(s, wp.x, wp.y, ctx)) {
           candidates.push(i);
         }
       }
@@ -750,7 +771,12 @@ export function usePointerHandlers({
       }
       panXRef.current = sp.x - panStartXRef.current;
       panYRef.current = sp.y - panStartYRef.current;
-      redraw();
+      redraw({ cameraOnly: true });
+      return;
+    }
+
+    if (handleRotateMove?.(wp)) {
+      canvas.style.cursor = 'grabbing';
       return;
     }
 
@@ -781,11 +807,11 @@ export function usePointerHandlers({
         setMarqueeBounds(marqueeBoundsRef.current);
 
         const overlapped: number[] = [];
+        const ctx = canvas.getContext('2d');
         strokesRef.current.forEach((stroke, idx) => {
           if (stroke._editing) return;
           if (isMindMapNodeHidden(stroke, strokesRef.current)) return;
-          const b = getBounds(stroke, canvas.getContext('2d'));
-          if (b && boundsOverlap(marqueeBoundsRef.current!, b)) {
+          if (strokeOverlapsBounds(stroke, marqueeBoundsRef.current!, ctx)) {
             overlapped.push(idx);
           }
         });
@@ -947,6 +973,26 @@ export function usePointerHandlers({
         redraw();
         return;
       }
+
+      // Hover cursor feedback for single-selected element handles
+      if (selectedIndicesRef.current.length === 1 && !spaceHeldRef.current) {
+        const singleStroke = strokesRef.current[selectedIndicesRef.current[0]];
+        const ctx = canvas.getContext('2d');
+        if (singleStroke && hitTestRotateHandle(wp.x, wp.y, singleStroke, scaleRef.current, ctx)) {
+          canvas.style.cursor = 'grab';
+        } else if (singleStroke) {
+          const lb = getLocalBounds(singleStroke, ctx);
+          const rot = isRotatableStroke(singleStroke) ? (singleStroke.rotation || 0) : 0;
+          const corner = lb ? hitTestCorner(wp.x, wp.y, lb, scaleRef.current, rot) : -1;
+          canvas.style.cursor = corner !== -1 ? cornerCursor(corner, rot) : '';
+        } else {
+          canvas.style.cursor = '';
+        }
+      } else if (canvas.style.cursor) {
+        canvas.style.cursor = '';
+      }
+    } else if (canvas.style.cursor) {
+      canvas.style.cursor = '';
     }
 
     if (isDrawingRef.current) {
@@ -1013,7 +1059,13 @@ export function usePointerHandlers({
       return;
     }
 
+    if (finishRotate?.()) {
+      canvas.style.cursor = '';
+      return;
+    }
+
     if (finishResize()) {
+      canvas.style.cursor = '';
       return;
     }
 

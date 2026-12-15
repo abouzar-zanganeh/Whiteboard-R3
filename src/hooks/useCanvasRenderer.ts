@@ -39,6 +39,10 @@ export interface UseCanvasRendererOptions {
   isVideo?: boolean;
 }
 
+export interface RedrawOptions {
+  cameraOnly?: boolean;
+}
+
 export function useCanvasRenderer({
   canvasRef,
   pdfLayerRef,
@@ -70,8 +74,11 @@ export function useCanvasRenderer({
   const repositionTextareaRef = useRef(repositionTextarea);
   repositionTextareaRef.current = repositionTextarea;
   const floatingAnimRafRef = useRef<number | null>(null);
+  const redrawRafIdRef = useRef<number | null>(null);
+  const pendingNeedsLayoutRef = useRef<boolean>(true);
+  const hasDoneInitialLayoutRef = useRef<boolean>(false);
 
-  const redraw = useCallback(() => {
+  const performRedraw = useCallback((options?: RedrawOptions) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     
@@ -94,37 +101,49 @@ export function useCanvasRenderer({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Recalculate mindmap layouts
-    const draggedNodeIds = new Set<string>();
-    if (isDraggingSelectionRef.current && selectedIndicesRef.current.length > 0) {
-      selectedIndicesRef.current.forEach(idx => {
-        const s = strokesRef.current[idx];
-        if (s && s.type === 'text' && (s as TextStroke).isMindMap && (s as TextStroke).id) {
-          const subIds = getAllMindMapSubtreeIds((s as TextStroke).id!, strokesRef.current);
-          subIds.forEach(id => draggedNodeIds.add(id));
-        }
-      });
-    }
+    const hasActiveSpring = springItemsRef.current.some(item => !item.settled);
+    const hasActiveCollapse = !!(collapseAnimNodesRef?.current && collapseAnimNodesRef.current.size > 0);
+    const shouldSkipLayout =
+      options?.cameraOnly === true &&
+      hasDoneInitialLayoutRef.current &&
+      !isDraggingSelectionRef.current &&
+      !hasActiveSpring &&
+      !hasActiveCollapse;
 
-    if (springItemsRef.current.length > 0) {
-      springItemsRef.current.forEach(item => {
-        if (!item.settled) {
-          draggedNodeIds.add(item.id);
-        }
-      });
-    }
-
-    if (collapseAnimNodesRef?.current && collapseAnimNodesRef.current.size > 0) {
-      collapseAnimNodesRef.current.forEach((_, id) => {
-        draggedNodeIds.add(id);
-      });
-    }
-
-    strokesRef.current.forEach(s => {
-      if (s.type === 'text' && s.isMindMap && s.isRoot && s.id) {
-        layoutMindMapTree(s.id, strokesRef.current, ctx, draggedNodeIds);
+    if (!shouldSkipLayout) {
+      // Recalculate mindmap layouts
+      const draggedNodeIds = new Set<string>();
+      if (isDraggingSelectionRef.current && selectedIndicesRef.current.length > 0) {
+        selectedIndicesRef.current.forEach(idx => {
+          const s = strokesRef.current[idx];
+          if (s && s.type === 'text' && (s as TextStroke).isMindMap && (s as TextStroke).id) {
+            const subIds = getAllMindMapSubtreeIds((s as TextStroke).id!, strokesRef.current);
+            subIds.forEach(id => draggedNodeIds.add(id));
+          }
+        });
       }
-    });
+
+      if (springItemsRef.current.length > 0) {
+        springItemsRef.current.forEach(item => {
+          if (!item.settled) {
+            draggedNodeIds.add(item.id);
+          }
+        });
+      }
+
+      if (collapseAnimNodesRef?.current && collapseAnimNodesRef.current.size > 0) {
+        collapseAnimNodesRef.current.forEach((_, id) => {
+          draggedNodeIds.add(id);
+        });
+      }
+
+      strokesRef.current.forEach(s => {
+        if (s.type === 'text' && s.isMindMap && s.isRoot && s.id) {
+          layoutMindMapTree(s.id, strokesRef.current, ctx, draggedNodeIds);
+        }
+      });
+      hasDoneInitialLayoutRef.current = true;
+    }
 
     ctx.clearRect(0, 0, viewport.w, viewport.h);
 
@@ -207,7 +226,7 @@ export function useCanvasRenderer({
         if (selectedIndicesRef.current.includes(idx) && !animNode.isCollapsing) {
           const isDragging = isDraggingSelectionRef.current;
           if (!(isDragging && s.groupId)) {
-            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+            drawSelectionBox(ctx, s, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
           }
         }
         ctx.restore();
@@ -224,7 +243,7 @@ export function useCanvasRenderer({
         if (selectedIndicesRef.current.includes(idx)) {
           const isDragging = isDraggingSelectionRef.current;
           if (!(isDragging && s.groupId)) {
-            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+            drawSelectionBox(ctx, s, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
           }
         }
         ctx.restore();
@@ -235,7 +254,7 @@ export function useCanvasRenderer({
         if (selectedIndicesRef.current.includes(idx)) {
           const isDragging = isDraggingSelectionRef.current;
           if (!(isDragging && s.groupId)) {
-            drawSelectionBox(ctx, s, scaleRef.current, ctx);
+            drawSelectionBox(ctx, s, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
           }
         }
       }
@@ -326,22 +345,57 @@ export function useCanvasRenderer({
     marqueeBoundsRef,
   ]);
 
-  // Initial canvas redraw on mount
-  useEffect(() => {
-    redraw();
-  }, [redraw]);
+  const performRedrawRef = useRef(performRedraw);
+  performRedrawRef.current = performRedraw;
 
-  // Redraw when viewport, resolvedDark, flashingIdx, or flashOn change
+  const redraw = useCallback((options?: RedrawOptions) => {
+    if (!options?.cameraOnly) {
+      pendingNeedsLayoutRef.current = true;
+    }
+    if (redrawRafIdRef.current === null) {
+      redrawRafIdRef.current = requestAnimationFrame(() => {
+        redrawRafIdRef.current = null;
+        const needsLayout = pendingNeedsLayoutRef.current;
+        pendingNeedsLayoutRef.current = false;
+        performRedrawRef.current({ cameraOnly: !needsLayout });
+      });
+    }
+  }, []);
+
+  const redrawNow = useCallback((options?: RedrawOptions) => {
+    if (!options?.cameraOnly) {
+      pendingNeedsLayoutRef.current = true;
+    }
+    if (redrawRafIdRef.current !== null) {
+      cancelAnimationFrame(redrawRafIdRef.current);
+      redrawRafIdRef.current = null;
+    }
+    const needsLayout = pendingNeedsLayoutRef.current;
+    pendingNeedsLayoutRef.current = false;
+    performRedrawRef.current({ cameraOnly: !needsLayout });
+  }, []);
+
+  // Cancel any pending coalesced redraw on unmount
   useEffect(() => {
-    redraw();
-  }, [viewport, resolvedDark, flashingIdx, flashOn, redraw]);
+    return () => {
+      if (redrawRafIdRef.current !== null) {
+        cancelAnimationFrame(redrawRafIdRef.current);
+        redrawRafIdRef.current = null;
+      }
+    };
+  }, []);
+
+  // Synchronous redraw on mount and when viewport, resolvedDark, flashingIdx, or flashOn change (prevents blank flash on canvas resize)
+  useEffect(() => {
+    redrawNow();
+  }, [performRedraw, viewport, resolvedDark, flashingIdx, flashOn, redrawNow]);
 
   // Continuous animation loop for active mind map presentation floating effect
   useEffect(() => {
     let animId: number | null = null;
     const loop = () => {
       if (isMindMapPresentingRef?.current && floatingMindMapNodeIdRef?.current) {
-        redraw();
+        redrawNow({ cameraOnly: true });
         animId = requestAnimationFrame(loop);
       }
     };
@@ -355,7 +409,7 @@ export function useCanvasRenderer({
         cancelAnimationFrame(animId);
       }
     };
-  }, [isMindMapPresentingRef?.current, floatingMindMapNodeIdRef?.current, redraw]);
+  }, [isMindMapPresentingRef?.current, floatingMindMapNodeIdRef?.current, redrawNow]);
 
-  return { redraw };
+  return { redraw, redrawNow };
 }

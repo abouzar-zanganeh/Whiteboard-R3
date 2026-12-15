@@ -7,11 +7,14 @@ export interface UseCaretAutoPanOptions {
   textBackdropRef: React.RefObject<HTMLDivElement | null>;
   textInputRef?: React.RefObject<HTMLTextAreaElement | null>;
   isPanningRef: React.MutableRefObject<boolean>;
-  redraw: () => void;
+  redraw: (options?: { cameraOnly?: boolean }) => void;
+  redrawNow?: (options?: { cameraOnly?: boolean }) => void;
   notifyChange?: () => void;
   saveViewportState?: (force?: boolean, stateSnapshot?: { panX: number; panY: number; scale: number }) => void;
   enableAutoPan?: boolean;
 }
+
+const FRAME_MS_60HZ = 1000 / 60;
 
 export function useCaretAutoPan({
   panXRef,
@@ -21,6 +24,7 @@ export function useCaretAutoPan({
   textInputRef,
   isPanningRef,
   redraw,
+  redrawNow,
   notifyChange,
   saveViewportState,
   enableAutoPan,
@@ -28,6 +32,9 @@ export function useCaretAutoPan({
   const panAnimRafIdRef = useRef<number | null>(null);
   const targetPanXRef = useRef<number | null>(null);
   const targetPanYRef = useRef<number | null>(null);
+  const lastPanTimeRef = useRef<number | null>(null);
+
+  const paintCamera = redrawNow ?? redraw;
 
   // Transactional viewport waypoint tracking for auto-pan
   const autoPanStartViewportRef = useRef<{ panX: number; panY: number; scale: number } | null>(null);
@@ -49,9 +56,15 @@ export function useCaretAutoPan({
     }
   }, [panXRef, panYRef, saveViewportState]);
 
-  const animatePan = useCallback(() => {
+  const animatePan = useCallback((now: number) => {
+    const dtFrames = lastPanTimeRef.current === null
+      ? 1
+      : Math.min(3.0, Math.max(0.1, (now - lastPanTimeRef.current) / FRAME_MS_60HZ));
+    lastPanTimeRef.current = now;
+
     if (targetPanXRef.current === null || targetPanYRef.current === null) {
       panAnimRafIdRef.current = null;
+      lastPanTimeRef.current = null;
       return;
     }
     const dx = targetPanXRef.current - panXRef.current;
@@ -63,7 +76,8 @@ export function useCaretAutoPan({
       targetPanXRef.current = null;
       targetPanYRef.current = null;
       panAnimRafIdRef.current = null;
-      redraw();
+      lastPanTimeRef.current = null;
+      paintCamera({ cameraOnly: true });
       notifyChange?.();
 
       if (settleTimerRef.current !== null) {
@@ -75,12 +89,13 @@ export function useCaretAutoPan({
       return;
     }
 
-    panXRef.current += dx * 0.2;
-    panYRef.current += dy * 0.2;
-    redraw();
+    const alpha = 1 - Math.pow(1 - 0.2, dtFrames);
+    panXRef.current += dx * alpha;
+    panYRef.current += dy * alpha;
+    paintCamera({ cameraOnly: true });
     notifyChange?.();
     panAnimRafIdRef.current = requestAnimationFrame(animatePan);
-  }, [panXRef, panYRef, redraw, notifyChange, commitAutoPanViewport]);
+  }, [panXRef, panYRef, paintCamera, notifyChange, commitAutoPanViewport]);
 
   const panByAnimated = useCallback(
     (deltaX: number, deltaY: number) => {
@@ -106,6 +121,7 @@ export function useCaretAutoPan({
       targetPanYRef.current = currentTargetY + deltaY;
 
       if (!panAnimRafIdRef.current) {
+        lastPanTimeRef.current = performance.now();
         panAnimRafIdRef.current = requestAnimationFrame(animatePan);
       }
     },
@@ -167,11 +183,12 @@ export function useCaretAutoPan({
           cancelAnimationFrame(panAnimRafIdRef.current);
           panAnimRafIdRef.current = null;
         }
+        lastPanTimeRef.current = null;
         panXRef.current = targetPanXRef.current;
         panYRef.current = targetPanYRef.current;
         targetPanXRef.current = null;
         targetPanYRef.current = null;
-        redraw();
+        paintCamera({ cameraOnly: true });
         notifyChange?.();
       }
       commitAutoPanViewport();
@@ -180,7 +197,7 @@ export function useCaretAutoPan({
     return () => {
       ta.removeEventListener('blur', handleBlur);
     };
-  }, [textInputRef, commitAutoPanViewport, panXRef, panYRef, redraw, notifyChange]);
+  }, [textInputRef, commitAutoPanViewport, panXRef, panYRef, paintCamera, notifyChange]);
 
   // Clean up RAF on unmount, committing pending state if any
   useEffect(() => {

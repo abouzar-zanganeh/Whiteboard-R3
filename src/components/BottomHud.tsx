@@ -135,7 +135,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               className={`w-[20px] h-[20px] sm:w-[18px] sm:h-[18px] rounded-full border-2 transition-all ${
                 activeColor?.toLowerCase() === color?.toLowerCase()
                   ? 'border-white dark:border-black ring-2 ring-orange-500 scale-110'
-                  : 'border-transparent'
+                  : 'border-transparent ring-1 ring-inset ring-black/15 dark:ring-white/15'
               }`}
               style={{ backgroundColor: color }}
             />
