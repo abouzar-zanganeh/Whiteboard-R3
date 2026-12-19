@@ -13,11 +13,61 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.4.1';
-export const CURRENT_BUILD = 332;
-export const CURRENT_BUILD_NUMBER = 332;
+export const CURRENT_VERSION = '4.7.0';
+export const CURRENT_BUILD = 338;
+export const CURRENT_BUILD_NUMBER = 338;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.7.0',
+    build: 338,
+    date: '2026-12-19',
+    title: 'Idle-Armed First Pen Dot Guard Preference',
+    type: 'minor',
+    highlights: [
+      'Added a configurable preference (enabled by default) that silently ignores the first single-click dot from the Pen tool after opening a tab or idling.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added ignoreFirstPenDotAfterIdle (default true), penDotIdleTimeoutSeconds (default 10), and normalizePenDotIdleTimeout to AppSettings in settings.ts.' },
+      { type: 'feature', description: 'Added the toggle and inline idle timeout input (1–300 seconds) to SettingsModal.tsx.' },
+      { type: 'feature', description: 'Added screen-space single-dot detection and timestamp-based idle arming in usePointerHandlers.ts that starts armed on tab/app open, resets on pen activity only, keeps drag strokes instant, and suppresses the first dot silently.' }
+    ]
+  },
+  {
+    version: '4.6.0',
+    build: 336,
+    date: '2026-12-19',
+    title: 'Shift+Scroll Live Stroke Sizing & Bookmarks Shortcut',
+    type: 'minor',
+    highlights: [
+      'Added Shift + Scroll stroke resizing for active tools and selected non-text elements with a live zoom-scaled dot preview next to the cursor.',
+      'Added a customizable context-aware B keyboard shortcut for PDF document bookmarks and the video keyframe bookmarks drawer.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added useShiftWheelStrokeSize with cross-platform deltaX/deltaY normalization, trackpad delta accumulation, and coalesced atomic undo commits.' },
+      { type: 'feature', description: 'Added StrokeSizePreviewDot transient cursor overlay matching rendered pen dot diameter and disappearing immediately on Shift release, plus a Shift + Scroll reference entry in ShortcutsModal.' },
+      { type: 'feature', description: 'Added the context-aware bookmarks shortcut (default B) to Shortcuts, useKeyboardShortcuts, Whiteboard, and ShortcutsModal.' }
+    ]
+  },
+  {
+    version: '4.5.0',
+    build: 333,
+    date: '2026-12-19',
+    title: 'Highlighted Text Tool, PDF Masking & Exact Resize Anchoring',
+    type: 'minor',
+    highlights: [
+      'Added per-line background fill for text elements with automatic contrast text color, Shift+Q background eyedropper, and R reset to #FFFFFF.',
+      'Assigned T to persistent Highlighted Text (Shift+D one-shot), moved Table Tool to W, and added drag-to-mask borderless filled rectangles for PDF coverage.',
+      'Fixed resize anchor drift so opposite shape edges stay strictly pinned during uniform and Shift non-uniform scaling.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added per-line background fill for text elements (TextStroke.backgroundColor) defaulting to #FFFFFF in both light and dark modes with luminance-based contrast text color resolution and export preservation.' },
+      { type: 'feature', description: 'Added a nested Text / Highlighted Text toolbar sub-tool with remembered last selection, Shift+Q background eyedropper, T persistent shortcut, Shift+D one-shot shortcut, and R reset to #FFFFFF.' },
+      { type: 'improvement', description: 'Reassigned the Table Tool keyboard shortcut from T to W.' },
+      { type: 'feature', description: 'Added drag-to-mask borderless filled rectangles (RectStroke.noStroke) in Highlighted Text mode with trailing click suppression and light-background export color preservation.' },
+      { type: 'fix', description: 'Added unpadded tight-bounds resize anchoring and initial handle grab-offset preservation so opposite edges stay fixed when resizing shapes.' }
+    ]
+  },
   {
     version: '4.4.1',
     build: 328,

@@ -339,6 +339,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                      Ignore First Pen Dot After Idle
+                    </label>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Silently skip the first single-click dot from the Pen tool after opening a tab or idling so wake-up clicks stay clean. Drag strokes always draw immediately.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateSettings({ ignoreFirstPenDotAfterIdle: settings.ignoreFirstPenDotAfterIdle !== false ? false : true })}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      settings.ignoreFirstPenDotAfterIdle !== false ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-700'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                        settings.ignoreFirstPenDotAfterIdle !== false ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {settings.ignoreFirstPenDotAfterIdle !== false && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 dark:bg-white/[0.03] border border-gray-100 dark:border-white/5 px-3 py-2">
+                    <label
+                      htmlFor="pen-dot-idle-timeout"
+                      className="text-xs font-medium text-gray-600 dark:text-gray-300"
+                    >
+                      Idle timeout
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="pen-dot-idle-timeout"
+                        type="number"
+                        min={1}
+                        max={300}
+                        step={1}
+                        value={settings.penDotIdleTimeoutSeconds ?? 10}
+                        onChange={e => {
+                          const raw = e.target.value;
+                          if (raw === '') return;
+                          const parsed = parseInt(raw, 10);
+                          if (!Number.isNaN(parsed)) {
+                            updateSettings({ penDotIdleTimeoutSeconds: Math.max(1, Math.min(300, parsed)) });
+                          }
+                        }}
+                        className="w-20 px-2.5 py-1 text-xs font-mono font-semibold text-right bg-white dark:bg-[#1E1E20] border border-gray-200 dark:border-[#333333] rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+                      />
+                      <span className="text-xs text-gray-500 dark:text-gray-400">seconds</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <div>

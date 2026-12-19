@@ -12,7 +12,7 @@ import {
   isRotatableStroke,
   autoGroupStroke,
 } from '../utils/geometry';
-import { getStoredSettings } from '../utils/settings';
+import { getStoredSettings, normalizePenDotIdleTimeout } from '../utils/settings';
 import {
   layoutMindMapTree,
   isMindMapNodeHidden,
@@ -248,6 +248,8 @@ export function usePointerHandlers({
   const pendingSelectIndicesRef = useRef<number[] | null>(null);
   const isPendingSelectionRef = useRef<boolean>(false);
   const panStartViewportRef = useRef<{ panX: number; panY: number; scale: number } | null>(null);
+  // Starts at 0 so the idle pen-dot guard is armed immediately on app/tab open
+  const lastPenActivityAtRef = useRef<number>(0);
   const dragAutoPanStartViewportRef = useRef<{ panX: number; panY: number; scale: number } | null>(null);
 
   const autoPanRafIdRef = useRef<number | null>(null);
@@ -1360,13 +1362,38 @@ export function usePointerHandlers({
       const wp = screenToWorld(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top);
 
       if (activeTool === 'pen' && activeDrawingRef.current && !middleButtonLineRef.current) {
+        const storedSettings = getStoredSettings();
+        const now = Date.now();
+        const idleGuardEnabled = storedSettings.ignoreFirstPenDotAfterIdle !== false;
+        const timeoutMs = normalizePenDotIdleTimeout(storedSettings.penDotIdleTimeoutSeconds) * 1000;
+        const isArmed = now - lastPenActivityAtRef.current >= timeoutMs;
+
+        const drawing = activeDrawingRef.current;
+        let isSingleDot = false;
+        if (drawing.type === 'pen' && drawing.points.length > 0) {
+          const [p0x, p0y] = drawing.points[0];
+          const maxScreenPx = 2;
+          const activeScale = scaleRef.current || 1;
+          isSingleDot = drawing.points.every(
+            ([px, py]) => Math.hypot(px - p0x, py - p0y) * activeScale <= maxScreenPx
+          );
+        }
+
+        lastPenActivityAtRef.current = now;
+
+        if (idleGuardEnabled && isArmed && isSingleDot) {
+          activeDrawingRef.current = null;
+          middleButtonLineRef.current = false;
+          redraw();
+          return;
+        }
+
         const before = JSON.parse(JSON.stringify(strokesRef.current));
         strokesRef.current.push(activeDrawingRef.current);
         const newIdx = strokesRef.current.length - 1;
 
-        const settings = getStoredSettings();
         let isGrouped = false;
-        if (settings.autoLockAnnotations !== false) {
+        if (storedSettings.autoLockAnnotations !== false) {
           const ctx = canvas.getContext('2d');
           isGrouped = autoGroupStroke(strokesRef.current, newIdx, ctx);
         }

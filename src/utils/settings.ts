@@ -11,6 +11,16 @@ export interface ExportDefaults {
   action: 'quick-download' | 'open-modal';
 }
 
+export const MIN_PEN_DOT_IDLE_TIMEOUT = 1;
+export const MAX_PEN_DOT_IDLE_TIMEOUT = 300;
+export const DEFAULT_PEN_DOT_IDLE_TIMEOUT = 10;
+
+export function normalizePenDotIdleTimeout(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_PEN_DOT_IDLE_TIMEOUT;
+  return Math.max(MIN_PEN_DOT_IDLE_TIMEOUT, Math.min(MAX_PEN_DOT_IDLE_TIMEOUT, Math.round(num)));
+}
+
 export interface AppSettings {
   defaultTool: ToolType;
   defaultMindMapTheme: MindMapTheme;
@@ -20,6 +30,8 @@ export interface AppSettings {
   enableAutoPan: boolean;
   autoLockAnnotations: boolean;
   autoCinemaMode: boolean;
+  ignoreFirstPenDotAfterIdle: boolean;
+  penDotIdleTimeoutSeconds: number;
   exportDefaults: ExportDefaults;
 }
 
@@ -34,6 +46,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableAutoPan: true,
   autoLockAnnotations: true,
   autoCinemaMode: true,
+  ignoreFirstPenDotAfterIdle: true,
+  penDotIdleTimeoutSeconds: DEFAULT_PEN_DOT_IDLE_TIMEOUT,
   exportDefaults: {
     format: 'jpeg',
     range: 'viewport',
@@ -103,6 +117,8 @@ export function getStoredSettings(): AppSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       toolbarStyle: parsed.toolbarStyle === 'floating' ? 'floating' : 'docked',
+      ignoreFirstPenDotAfterIdle: parsed.ignoreFirstPenDotAfterIdle !== false,
+      penDotIdleTimeoutSeconds: normalizePenDotIdleTimeout(parsed.penDotIdleTimeoutSeconds),
       exportDefaults: {
         ...DEFAULT_SETTINGS.exportDefaults,
         ...(parsed.exportDefaults || {}),

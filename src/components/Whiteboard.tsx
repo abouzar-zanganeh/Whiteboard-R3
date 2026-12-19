@@ -9,6 +9,7 @@ import BottomHud from './BottomHud';
 import { ContextMenu } from './ContextMenu';
 import TextEditorOverlay from './TextEditorOverlay';
 import { CanvasColorSampler } from './CanvasColorSampler';
+import { StrokeSizePreviewDot } from './StrokeSizePreviewDot';
 import WhiteboardModals from './WhiteboardModals';
 import { AiApiKeyPromptModal } from './AiApiKeyPromptModal';
 import { isNewVersionAvailable } from '../data/changelog';
@@ -36,6 +37,7 @@ import { useMiddleClickColorPicker } from '../hooks/useMiddleClickColorPicker';
 import { useMultiTouchGestures } from '../hooks/useMultiTouchGestures';
 import { useTheme, DEFAULT_DARK_SWATCHES, DEFAULT_LIGHT_SWATCHES } from '../hooks/useTheme';
 import { useTableTool } from '../hooks/useTableTool';
+import { useShiftWheelStrokeSize } from '../hooks/useShiftWheelStrokeSize';
 import { TableEditorOverlay } from './TableEditorOverlay';
 import PdfLayer from './PdfLayer';
 import { PdfNavigationHud } from './PdfNavigationHud';
@@ -1445,6 +1447,44 @@ export default function Whiteboard({
     return '';
   };
 
+  const isAnyModalOpen =
+    isSamplingColor ||
+    shortcutPanelOpen ||
+    isExternalModalOpen ||
+    pdfBookmarksModalOpen ||
+    settingsModalOpen ||
+    exportModalOpen ||
+    showInstallModal ||
+    changelogModalOpen ||
+    markdownModalOpen ||
+    clearConfirmOpen;
+  const isAnyModalOpenRef = useRef(isAnyModalOpen);
+  isAnyModalOpenRef.current = isAnyModalOpen;
+
+  const { strokeSizePreview, handleShiftWheel } = useShiftWheelStrokeSize({
+    strokeSize,
+    setStrokeSize,
+    strokesRef,
+    selectedIndicesRef,
+    undoStackRef,
+    redoStackRef,
+    scaleRef,
+    getScreenPos,
+    redraw,
+    persistStrokes,
+    isAnyModalOpenRef,
+  });
+
+  const strokePreviewColor = useMemo(() => {
+    if (selectedIndices.length === 1) {
+      const s = strokesRef.current[selectedIndices[0]];
+      if (s && s.type !== 'text' && s.color) {
+        return s.color;
+      }
+    }
+    return activeColor;
+  }, [selectedIndices, activeColor]);
+
   // ── Mouse wheel zoom and trackpad scrolling (Bound natively to allow e.preventDefault() in passive contexts) ──
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1458,6 +1498,8 @@ export default function Whiteboard({
       if (e.ctrlKey || e.metaKey) {
         startZoom(sp.x, sp.y, e.deltaY);
         repositionTextarea();
+      } else if (handleShiftWheel(e)) {
+        return;
       } else {
         let dx = e.deltaX;
         let dy = e.deltaY;
@@ -1484,7 +1526,7 @@ export default function Whiteboard({
         textInput.removeEventListener('wheel', handleNativeWheel);
       }
     };
-  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll]);
+  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll, handleShiftWheel]);
 
   // ── Middle click color switcher when text area is active and cursor is inside ──
   useMiddleClickColorPicker({
@@ -2091,6 +2133,14 @@ export default function Whiteboard({
     triggerToast('Reset color palette and text background to defaults');
   }, [resetSwatches, applyColorToSelected, applyTextBgColorToSelected, redraw, syncTextBackdrop, triggerToast]);
 
+  const handleOpenBookmarksShortcut = useCallback(() => {
+    if (isPdf && pageLayouts.length > 0) {
+      setPdfBookmarksModalOpen(true);
+    } else if (isVideo && videoSrc) {
+      handleToggleVideoBookmarksDrawer();
+    }
+  }, [isPdf, pageLayouts.length, isVideo, videoSrc, handleToggleVideoBookmarksDrawer]);
+
   // ── Keyboard Shortcuts Listener Hook ──
   useKeyboardShortcuts({
     shortcutPanelOpen,
@@ -2162,17 +2212,8 @@ export default function Whiteboard({
     onSelectFilledTextTool: handleSelectFilledTextTool,
     onSelectSwatchIndex: setActiveSwatchIdx,
     onResetColors: handleResetColors,
-    isModalOpen:
-      isSamplingColor ||
-      shortcutPanelOpen ||
-      isExternalModalOpen ||
-      pdfBookmarksModalOpen ||
-      settingsModalOpen ||
-      exportModalOpen ||
-      showInstallModal ||
-      changelogModalOpen ||
-      markdownModalOpen ||
-      clearConfirmOpen,
+    onOpenBookmarks: handleOpenBookmarksShortcut,
+    isModalOpen: isAnyModalOpen,
   });
 
   const handleSelectColor = (color: string, index?: number) => {
@@ -2574,6 +2615,19 @@ export default function Whiteboard({
           mediaRevision={mediaManager.renderRevision}
         />
       )}
+
+      {/* Transient Live Brush / Stroke Size Preview Dot (Shift + Scroll) */}
+      <StrokeSizePreviewDot
+        visible={strokeSizePreview.visible}
+        x={strokeSizePreview.x}
+        y={strokeSizePreview.y}
+        size={strokeSizePreview.size}
+        scale={strokeSizePreview.scale}
+        color={strokePreviewColor}
+        isDark={resolvedDark}
+        viewportWidth={viewport.w}
+        viewportHeight={viewport.h}
+      />
 
       {/* Zero-Latency Internal Canvas Color Sampler */}
       {samplingTarget && (

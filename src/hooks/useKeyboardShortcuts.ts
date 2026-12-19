@@ -24,6 +24,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   clear: 'Delete',
   zoom: 'z',
   fullscreen: 'Shift+F',
+  bookmarks: 'b',
 };
 
 export const loadSavedShortcuts = (): Shortcuts => {
@@ -43,6 +44,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
           redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
           fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
           eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
+          bookmarks: parsed.bookmarks !== undefined ? parsed.bookmarks : (DEFAULT_SHORTCUTS.bookmarks || 'b'),
         };
         localStorage.setItem('wb-shortcuts', JSON.stringify(migrated));
         return migrated;
@@ -60,6 +62,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
         redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
         fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
         eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
+        bookmarks: parsed.bookmarks !== undefined ? parsed.bookmarks : (DEFAULT_SHORTCUTS.bookmarks || 'b'),
       };
     }
   } catch (e) {
@@ -85,6 +88,7 @@ export const scActions: { key: keyof Shortcuts; label: string }[] = [
   { key: 'undo', label: 'Undo' },
   { key: 'redo', label: 'Redo' },
   { key: 'fullscreen', label: 'Toggle Clean UI / Full-screen' },
+  { key: 'bookmarks', label: 'Bookmarks (PDF / Video)' },
   { key: 'clear', label: 'Clear' },
 ];
 
@@ -272,6 +276,7 @@ export interface UseKeyboardShortcutsOptions {
   onSelectFilledTextTool?: (mode?: 'one-shot' | 'persistent') => void;
   onSelectSwatchIndex?: (index: number) => void;
   onResetColors?: () => void;
+  onOpenBookmarks?: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -345,6 +350,7 @@ export function useKeyboardShortcuts({
   onSelectFilledTextTool,
   onSelectSwatchIndex,
   onResetColors,
+  onOpenBookmarks,
 }: UseKeyboardShortcutsOptions) {
   const spaceHeldRef = useRef(false);
   const toolBeforeSpaceRef = useRef<ToolType | null>(null);
@@ -821,8 +827,18 @@ export function useKeyboardShortcuts({
         }
       }
 
+      // Direct check for Bookmarks shortcut ('b' by default, context-aware for PDF / Video tabs)
+      const bookmarksKey = shortcuts.bookmarks ?? DEFAULT_SHORTCUTS.bookmarks ?? 'b';
+      if (bookmarksKey && matchesShortcut(bookmarksKey, e, englishKey)) {
+        if (!isDrawingRef.current && onOpenBookmarks) {
+          e.preventDefault();
+          onOpenBookmarks();
+          return;
+        }
+      }
+
       const actionMatched = Object.entries(shortcuts).find(([act, shortcutVal]) => {
-        if (!shortcutVal || act === 'fullscreen') return false;
+        if (!shortcutVal || act === 'fullscreen' || act === 'bookmarks') return false;
         return matchesShortcut(shortcutVal as string, e, englishKey);
       });
 
@@ -913,5 +929,7 @@ export function useKeyboardShortcuts({
     isModalOpen,
     onTriggerEyedropper,
     onSelectSwatchIndex,
+    onOpenBookmarks,
+    isVideo,
   ]);
 }

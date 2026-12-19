@@ -65,7 +65,7 @@ export default function ShortcutsModal({
   const toolCategories = useMemo(() => {
     const drawingKeys = ['pen', 'eraser', 'eyedropper', 'resetColors'];
     const shapeKeys = ['line', 'arrow', 'rect', 'circle', 'text'];
-    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'clear'];
+    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'bookmarks', 'clear'];
 
     const getItems = (keys: string[]) =>
       scActions.filter(action => keys.includes(action.key));
@@ -121,6 +121,13 @@ export default function ShortcutsModal({
         name: 'Snap Angle / Straighten',
         keys: ['Hold ' + altKey],
         description: 'Lock pen strokes or arrow lines to 45° increments',
+      },
+      {
+        id: 'adjust-stroke-size',
+        name: 'Adjust Stroke Size (Live Preview)',
+        keys: [shiftKey, 'Scroll'],
+        description: 'Scroll up/down while holding Shift to enlarge or shrink active and selected stroke widths with a live dot preview',
+        badge: 'Drawing',
       },
       {
         id: 'open-file',
@@ -256,6 +263,13 @@ export default function ShortcutsModal({
         keys: [modKey, shiftKey, 'Space'],
         description: 'Fit the current PDF page width to the viewport',
         badge: 'PDF Reader',
+      },
+      {
+        id: 'open-bookmarks',
+        name: 'Open Bookmarks (PDF / Video)',
+        keys: (shortcuts.bookmarks || 'b').split('+').map(k => k === 'Shift' ? shiftKey : (k === 'Ctrl' ? modKey : (k === 'Alt' ? altKey : k.toUpperCase()))),
+        description: 'Open PDF Document Bookmarks modal or toggle Video Keyframe Bookmarks drawer',
+        badge: 'PDF / Video',
       },
       {
         id: 'video-play-pause',
