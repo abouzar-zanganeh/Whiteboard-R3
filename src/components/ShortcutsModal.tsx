@@ -1076,6 +1076,65 @@ export default function ShortcutsModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+                            Text Background Eyedropper
+                          </span>
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-500">
+                            Sampler
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          Sample a color for the per-line text background fill (default white). Updates the default fill and any selected text elements.
+                        </div>
+                      </div>
+                      <kbd className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-neutral-100 dark:bg-[#2B2B2B] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 shadow-xs shrink-0">
+                        Shift + {(shortcuts.eyedropper || 'q').toUpperCase()}
+                      </kbd>
+                    </div>
+
+                    <div className="p-3 bg-white dark:bg-[#202020] border border-neutral-200/70 dark:border-neutral-800/80 rounded-xl shadow-2xs flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+                            Highlighted Text
+                          </span>
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500">
+                            Text Fill
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          Select the filled-background text tool using the current fill color. Press Shift + {(shortcuts.text || 'd').toUpperCase()} for a one-shot filled text box that reverts to normal text.
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <kbd className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-neutral-100 dark:bg-[#2B2B2B] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 shadow-xs">
+                          T
+                        </kbd>
+                        <kbd className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-neutral-100 dark:bg-[#2B2B2B] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 shadow-xs">
+                          Shift + {(shortcuts.text || 'd').toUpperCase()}
+                        </kbd>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-white dark:bg-[#202020] border border-neutral-200/70 dark:border-neutral-800/80 rounded-xl shadow-2xs flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+                            Table Tool
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          Select the table tool to click and place a table on the canvas (reassigned from T).
+                        </div>
+                      </div>
+                      <kbd className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-neutral-100 dark:bg-[#2B2B2B] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 shadow-xs shrink-0">
+                        W
+                      </kbd>
+                    </div>
+
+                    <div className="p-3 bg-white dark:bg-[#202020] border border-neutral-200/70 dark:border-neutral-800/80 rounded-xl shadow-2xs flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
                             Reset Color Palette
                           </span>
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500">
@@ -1083,7 +1142,7 @@ export default function ShortcutsModal({
                           </span>
                         </div>
                         <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                          Restores all palette swatches back to their theme defaults (also accessible via right-click swatch menu).
+                          Restores all palette swatches to theme defaults and resets the text background fill color back to white.
                         </div>
                       </div>
                       <kbd className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-neutral-100 dark:bg-[#2B2B2B] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 shadow-xs shrink-0">

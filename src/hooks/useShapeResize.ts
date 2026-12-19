@@ -2,13 +2,13 @@ import React, { useRef } from 'react';
 import { Stroke, Bounds, Point, UndoRedoCommand } from '../types';
 import {
   getLocalBounds,
+  getTightLocalBounds,
   getBoundsCenter,
   hitTestCorner,
   scaleShape,
   moveShape,
   rotatePoint,
   isRotatableStroke,
-  SELECTION_PAD,
 } from '../utils/geometry';
 
 export interface UseShapeResizeProps {
@@ -38,6 +38,7 @@ export function useShapeResize({
   const resizeOppYRef = useRef(0);
   const resizeOppLocalXRef = useRef(0);
   const resizeOppLocalYRef = useRef(0);
+  const resizeGrabOffsetLocalRef = useRef<Point>({ x: 0, y: 0 });
 
   const tryStartResize = (
     wp: Point,
@@ -47,35 +48,47 @@ export function useShapeResize({
     if (selectedIndicesRef.current.length !== 1) return false;
     const singleIdx = selectedIndicesRef.current[0];
     const stroke = strokesRef.current[singleIdx];
-    const b = getLocalBounds(stroke, canvas.getContext('2d'));
+    const ctx = canvas.getContext('2d');
+    const b = getLocalBounds(stroke, ctx);
     if (!b) return false;
 
     const rot = isRotatableStroke(stroke) ? (stroke.rotation || 0) : 0;
     const corner = hitTestCorner(wp.x, wp.y, b, scaleRef.current, rot);
     if (corner === -1) return false;
 
+    const tightBounds = getTightLocalBounds(stroke, ctx) || b;
+
     isResizingRef.current = true;
     resizeHandleRef.current = corner;
-    resizeBoundsSnapshotRef.current = { ...b };
+    resizeBoundsSnapshotRef.current = { ...tightBounds };
     resizeStrokeSnapshotRef.current = JSON.parse(JSON.stringify(stroke));
 
-    const pad = SELECTION_PAD;
-    const bx = b.x - pad;
-    const by = b.y - pad;
-    const bx2 = b.x + b.w + pad;
-    const by2 = b.y + b.h + pad;
+    const bx = tightBounds.x;
+    const by = tightBounds.y;
+    const bx2 = tightBounds.x + tightBounds.w;
+    const by2 = tightBounds.y + tightBounds.h;
 
-    // Anchor opposite corner in local space and capture its fixed world coordinates
+    // Anchor opposite corner of the true unpadded geometry in local & world space
     const oppLocalX = corner === 0 || corner === 2 ? bx2 : bx;
     const oppLocalY = corner === 0 || corner === 1 ? by2 : by;
+    const draggedLocalX = corner === 0 || corner === 2 ? bx : bx2;
+    const draggedLocalY = corner === 0 || corner === 1 ? by : by2;
     resizeOppLocalXRef.current = oppLocalX;
     resizeOppLocalYRef.current = oppLocalY;
 
+    const center = getBoundsCenter(tightBounds);
     const oppWorld = rot
-      ? rotatePoint({ x: oppLocalX, y: oppLocalY }, getBoundsCenter(b), rot)
+      ? rotatePoint({ x: oppLocalX, y: oppLocalY }, center, rot)
       : { x: oppLocalX, y: oppLocalY };
     resizeOppXRef.current = oppWorld.x;
     resizeOppYRef.current = oppWorld.y;
+
+    // Preserve initial offset between the padded handle grab point and the true shape corner
+    const wpLocal = rot ? rotatePoint(wp, center, -rot) : wp;
+    resizeGrabOffsetLocalRef.current = {
+      x: wpLocal.x - draggedLocalX,
+      y: wpLocal.y - draggedLocalY,
+    };
 
     canvas.setPointerCapture(pointerId);
     return true;
@@ -98,28 +111,27 @@ export function useShapeResize({
     const ob = resizeBoundsSnapshotRef.current;
     if (!ob) return false;
 
-    const pad = SELECTION_PAD;
-    const origBounds = {
-      x: ob.x - pad,
-      y: ob.y - pad,
-      w: ob.w + pad * 2,
-      h: ob.h + pad * 2,
-    };
+    const origBounds = ob;
 
     const rot = isRotatableStroke(orig) ? (orig.rotation || 0) : 0;
     const oxWorld = resizeOppXRef.current;
     const oyWorld = resizeOppYRef.current;
     const oxLocal = resizeOppLocalXRef.current;
     const oyLocal = resizeOppLocalYRef.current;
+    const grabOffset = resizeGrabOffsetLocalRef.current;
 
     const deltaWorld = { x: wp.x - oxWorld, y: wp.y - oyWorld };
-    const deltaLocal = rot ? rotatePoint(deltaWorld, { x: 0, y: 0 }, -rot) : deltaWorld;
+    const deltaLocalRaw = rot ? rotatePoint(deltaWorld, { x: 0, y: 0 }, -rot) : deltaWorld;
+    const deltaLocal = {
+      x: deltaLocalRaw.x - grabOffset.x,
+      y: deltaLocalRaw.y - grabOffset.y,
+    };
 
     let rw = Math.abs(deltaLocal.x);
     let rh = Math.abs(deltaLocal.y);
 
-    if (!shiftKey) {
-      const ratio = (origBounds.w || 1) / (origBounds.h || 1);
+    if (!shiftKey && origBounds.w > 0.001 && origBounds.h > 0.001) {
+      const ratio = origBounds.w / origBounds.h;
       const byW = rw / ratio;
       const byH = rh * ratio;
       if (byH <= rw) {

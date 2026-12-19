@@ -142,6 +142,9 @@ export interface UsePointerHandlersProps {
   zoomMarqueeBoundsRef?: React.MutableRefObject<Bounds | null>;
   setZoomMarqueeBounds?: (bounds: Bounds | null) => void;
   onStepFontSize?: (direction: 'increase' | 'decrease') => void;
+  textFillModeRef?: React.MutableRefObject<'none' | 'one-shot' | 'persistent'>;
+  textBgColorRef?: React.MutableRefObject<string>;
+  suppressNextClickRef?: React.MutableRefObject<boolean>;
 }
 
 export function usePointerHandlers({
@@ -236,6 +239,9 @@ export function usePointerHandlers({
   zoomMarqueeBoundsRef,
   setZoomMarqueeBounds,
   onStepFontSize,
+  textFillModeRef,
+  textBgColorRef,
+  suppressNextClickRef,
 }: UsePointerHandlersProps) {
 
   const boardSnapshotBeforeDragRef = useRef<Stroke[] | null>(null);
@@ -246,6 +252,10 @@ export function usePointerHandlers({
 
   const autoPanRafIdRef = useRef<number | null>(null);
   const lastPointerScreenPosRef = useRef<{ x: number; y: number; altKey: boolean } | null>(null);
+  const isMaskDragPendingRef = useRef<boolean>(false);
+  const isMaskDraggingRef = useRef<boolean>(false);
+  const maskDragStartScreenRef = useRef<Point>({ x: 0, y: 0 });
+  const maskDragStartWorldRef = useRef<Point>({ x: 0, y: 0 });
 
   React.useEffect(() => {
     return () => {
@@ -404,6 +414,12 @@ export function usePointerHandlers({
           activeDrawingRef.current = null;
           redraw();
         }
+        if (isMaskDragPendingRef.current || isMaskDraggingRef.current) {
+          isMaskDragPendingRef.current = false;
+          isMaskDraggingRef.current = false;
+          activeDrawingRef.current = null;
+          redraw();
+        }
         isPanningRef.current = false;
         setIsPanningState(false);
         isDraggingSelectionRef.current = false;
@@ -497,6 +513,24 @@ export function usePointerHandlers({
         updateShapePreview(wp.x, wp.y, e);
         canvas.setPointerCapture(e.pointerId);
       }
+      return;
+    }
+
+    if (suppressNextClickRef) {
+      suppressNextClickRef.current = false;
+    }
+
+    if (activeTool === 'text' && textFillModeRef?.current && textFillModeRef.current !== 'none') {
+      if (textPosRef.current || document.activeElement === textInputRef.current) {
+        return;
+      }
+      const sp = getScreenPos(e);
+      const wp = screenToWorld(sp.x, sp.y);
+      isMaskDragPendingRef.current = true;
+      isMaskDraggingRef.current = false;
+      maskDragStartScreenRef.current = sp;
+      maskDragStartWorldRef.current = wp;
+      canvas.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -784,6 +818,35 @@ export function usePointerHandlers({
       return;
     }
 
+    if (isMaskDragPendingRef.current || isMaskDraggingRef.current) {
+      const dist = Math.hypot(
+        sp.x - maskDragStartScreenRef.current.x,
+        sp.y - maskDragStartScreenRef.current.y
+      );
+      if (isMaskDragPendingRef.current && dist >= 5) {
+        isMaskDragPendingRef.current = false;
+        isMaskDraggingRef.current = true;
+        setIsCanvasEmpty(false);
+      }
+      if (isMaskDraggingRef.current) {
+        const sx0 = maskDragStartWorldRef.current.x;
+        const sy0 = maskDragStartWorldRef.current.y;
+        activeDrawingRef.current = {
+          type: 'rect',
+          color: textBgColorRef?.current || '#FFFFFF',
+          size: 1,
+          x: Math.min(sx0, wp.x),
+          y: Math.min(sy0, wp.y),
+          w: Math.abs(wp.x - sx0),
+          h: Math.abs(wp.y - sy0),
+          filled: true,
+          noStroke: true,
+        };
+        redraw();
+      }
+      return;
+    }
+
     if (activeTool === 'zoom') {
       if (isZoomMarqueeSelectingRef?.current && zoomMarqueeBoundsRef && setZoomMarqueeBounds) {
         const x0 = Math.min(startXRef.current, wp.x);
@@ -1066,6 +1129,31 @@ export function usePointerHandlers({
 
     if (finishResize()) {
       canvas.style.cursor = '';
+      return;
+    }
+
+    if (isMaskDragPendingRef.current || isMaskDraggingRef.current) {
+      const wasDragging = isMaskDraggingRef.current;
+      isMaskDragPendingRef.current = false;
+      isMaskDraggingRef.current = false;
+
+      if (wasDragging && activeDrawingRef.current && activeDrawingRef.current.type === 'rect') {
+        const rectStroke = activeDrawingRef.current;
+        activeDrawingRef.current = null;
+        if (rectStroke.w > 1 && rectStroke.h > 1) {
+          strokesRef.current.push(rectStroke);
+          const newIdx = strokesRef.current.length - 1;
+          undoStackRef.current.push({ type: 'add', idx: newIdx });
+          redoStackRef.current.length = 0;
+          persistStrokes();
+        }
+        if (suppressNextClickRef) {
+          suppressNextClickRef.current = true;
+        }
+        redraw();
+      } else {
+        activeDrawingRef.current = null;
+      }
       return;
     }
 

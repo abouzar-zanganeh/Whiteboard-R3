@@ -268,6 +268,8 @@ export interface UseKeyboardShortcutsOptions {
   onStartMindMapPresentation?: () => void;
   isMindMapPresenting?: boolean;
   onTriggerEyedropper?: () => void;
+  onTriggerTextBgEyedropper?: () => void;
+  onSelectFilledTextTool?: (mode?: 'one-shot' | 'persistent') => void;
   onSelectSwatchIndex?: (index: number) => void;
   onResetColors?: () => void;
 }
@@ -339,6 +341,8 @@ export function useKeyboardShortcuts({
   onStartMindMapPresentation,
   isMindMapPresenting = false,
   onTriggerEyedropper,
+  onTriggerTextBgEyedropper,
+  onSelectFilledTextTool,
   onSelectSwatchIndex,
   onResetColors,
 }: UseKeyboardShortcutsOptions) {
@@ -767,18 +771,42 @@ export function useKeyboardShortcuts({
       // Check shortcuts mapping
       const keyStr = englishKey.length === 1 ? englishKey.toLowerCase() : englishKey;
 
-      if (keyStr === 't' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (keyStr === 'w' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         handleSelectTool('table');
         return;
       }
 
-      // Direct check for Eyedropper shortcut: Activate internal color sampler when a color-capable or select tool is active
+      if (keyStr === 't' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        onSelectFilledTextTool?.('persistent');
+        return;
+      }
+
+      // Direct check for Eyedropper shortcuts:
+      // Shift+Q (eyedropper key + Shift) samples text background color; Q samples foreground color
       const eyedropperKey = shortcuts.eyedropper || 'q';
+      if (matchesShortcut(`Shift+${eyedropperKey}`, e, englishKey)) {
+        if ((isColorCapableTool(activeTool) || activeTool === 'select') && !isDrawingRef.current) {
+          e.preventDefault();
+          onTriggerTextBgEyedropper?.();
+          return;
+        }
+      }
       if (matchesShortcut(eyedropperKey, e, englishKey)) {
         if ((isColorCapableTool(activeTool) || activeTool === 'select') && !isDrawingRef.current) {
           e.preventDefault();
           onTriggerEyedropper?.();
+          return;
+        }
+      }
+
+      // Direct check for one-shot Filled-Background Text shortcut (Shift+D / Shift+<text shortcut>)
+      const textKey = shortcuts.text || 'd';
+      if (matchesShortcut(`Shift+${textKey}`, e, englishKey)) {
+        if (!isDrawingRef.current) {
+          e.preventDefault();
+          onSelectFilledTextTool?.('one-shot');
           return;
         }
       }

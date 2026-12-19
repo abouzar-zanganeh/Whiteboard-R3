@@ -7,6 +7,7 @@ import {
   Slash,
   ChevronDown,
   Type,
+  Highlighter,
   Network,
   Table,
   Eraser,
@@ -24,7 +25,14 @@ export interface LeftToolbarProps {
   shapeMenuOpen: boolean;
   setShapeMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   shapeMenuRef: React.RefObject<HTMLDivElement | null>;
+  isFilledTextArmed: boolean;
+  lastSelectedTextSubTool: 'plain' | 'filled';
+  textBgColor: string;
+  textMenuOpen: boolean;
+  setTextMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  textMenuRef: React.RefObject<HTMLDivElement | null>;
   onSelectTool: (tool: ToolType) => void;
+  onSelectFilledTextTool: (mode?: 'one-shot' | 'persistent') => void;
   toolbarStyle?: ToolbarStyle;
 }
 
@@ -36,7 +44,14 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   shapeMenuOpen,
   setShapeMenuOpen,
   shapeMenuRef,
+  isFilledTextArmed,
+  lastSelectedTextSubTool,
+  textBgColor,
+  textMenuOpen,
+  setTextMenuOpen,
+  textMenuRef,
   onSelectTool,
+  onSelectFilledTextTool,
   toolbarStyle = 'docked',
 }) => {
   const isDocked = toolbarStyle === 'docked';
@@ -226,23 +241,127 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
         )}
       </div>
 
-      {/* Text Tool */}
-      <button
-        onClick={() => onSelectTool('text')}
-        className={`relative flex items-center justify-center w-11 h-11 sm:w-10 sm:h-10 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl transition-all ${
-          activeTool === 'text'
-            ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
-            : 'text-gray-600 dark:text-[#9A9A9A] hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-[#E8E8E6]'
-        }`}
-        title={`Add Text ${shortcuts.text ? '(' + shortcuts.text.toUpperCase() + ')' : ''}`}
-      >
-        <Type className="w-4 h-4" />
-        {shortcuts.text && (
-          <span className="absolute bottom-1 right-1 text-[8px] font-mono font-medium opacity-60 hidden sm:inline">
-            {shortcuts.text.toUpperCase()}
+      {/* Consolidated Text Multi-Tool (Plain Text & Highlighted / Filled-Background Text) */}
+      <div className="relative" ref={textMenuRef}>
+        <button
+          onClick={() => {
+            if (activeTool === 'text') {
+              setTextMenuOpen(prev => !prev);
+            } else if (lastSelectedTextSubTool === 'filled') {
+              onSelectFilledTextTool('persistent');
+            } else {
+              onSelectTool('text');
+            }
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setTextMenuOpen(prev => !prev);
+          }}
+          className={`relative flex items-center justify-center w-11 h-11 sm:w-10 sm:h-10 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl transition-all ${
+            activeTool === 'text'
+              ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
+              : 'text-gray-600 dark:text-[#9A9A9A] hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-[#E8E8E6]'
+          }`}
+          title={
+            (activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled')
+              ? `Highlighted Text (T, or Shift+${(shortcuts.text || 'd').toUpperCase()} one-shot) — Click arrow or right-click to switch text tool`
+              : `Text Tool (${(shortcuts.text || 'd').toUpperCase()}) — Click arrow or right-click for Highlighted Text (T / Shift+${(shortcuts.text || 'd').toUpperCase()})`
+          }
+        >
+          {(activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled') ? (
+            <Highlighter className="w-4 h-4" />
+          ) : (
+            <Type className="w-4 h-4" />
+          )}
+
+          {/* Small color dot indicating current default text background fill when filled text is active or remembered */}
+          {((activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled')) && (
+            <span
+              className="w-2 h-2 rounded-full border border-black/30 absolute top-1 right-1 shadow-xs"
+              style={{ backgroundColor: textBgColor }}
+            />
+          )}
+
+          {/* Small corner indicator indicating sub-tools exist */}
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={(e) => {
+              e.stopPropagation();
+              setTextMenuOpen(prev => !prev);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.stopPropagation();
+                setTextMenuOpen(prev => !prev);
+              }
+            }}
+            className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 flex items-center justify-center rounded-sm hover:bg-black/20 dark:hover:bg-white/20 transition-colors cursor-pointer"
+            title="Expand Text Menu"
+          >
+            <ChevronDown className="w-2.5 h-2.5 opacity-80" />
           </span>
+        </button>
+
+        {/* Subtree Expandable Popover Menu */}
+        {textMenuOpen && (
+          <div className="absolute left-full top-0 ml-2 bg-white/95 dark:bg-[#1C1C1E]/95 border border-gray-200/90 dark:border-[#2E2E2E] shadow-xl shadow-black/10 rounded-2xl p-1.5 backdrop-blur-xl z-[120] flex flex-col gap-1 min-w-[195px] animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-2.5 py-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
+              Text Tools
+            </div>
+
+            {/* Standard Text Tool */}
+            <button
+              onClick={() => {
+                onSelectTool('text');
+                setTextMenuOpen(false);
+              }}
+              className={`flex items-center justify-between w-full px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+                activeTool === 'text' && !isFilledTextArmed
+                  ? 'bg-orange-500 text-white font-semibold'
+                  : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Type className="w-4 h-4" />
+                <span>Text</span>
+              </div>
+              {shortcuts.text && (
+                <span className={`text-[10px] font-mono opacity-60 ${activeTool === 'text' && !isFilledTextArmed ? 'text-white' : 'text-gray-400'}`}>
+                  {shortcuts.text.toUpperCase()}
+                </span>
+              )}
+            </button>
+
+            {/* Highlighted / Filled-Background Text Sub-Tool */}
+            <button
+              onClick={() => {
+                onSelectFilledTextTool('persistent');
+                setTextMenuOpen(false);
+              }}
+              className={`flex items-center justify-between w-full px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+                activeTool === 'text' && isFilledTextArmed
+                  ? 'bg-orange-500 text-white font-semibold'
+                  : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+              }`}
+              title={`Shortcut: T (persistent) or Shift+${(shortcuts.text || 'd').toUpperCase()} (one-shot)`}
+            >
+              <div className="flex items-center gap-2">
+                <Highlighter className="w-4 h-4" />
+                <span>Highlighted Text</span>
+                <span
+                  className="w-2.5 h-2.5 rounded-sm border border-black/25 dark:border-white/30 shrink-0"
+                  style={{ backgroundColor: textBgColor }}
+                  title={`Current fill: ${textBgColor}`}
+                />
+              </div>
+              <span className={`text-[10px] font-mono opacity-60 ml-2 shrink-0 ${activeTool === 'text' && isFilledTextArmed ? 'text-white' : 'text-gray-400'}`}>
+                T
+              </span>
+            </button>
+          </div>
         )}
-      </button>
+      </div>
 
       {/* Mind Map Tool */}
       <button
@@ -265,11 +384,11 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
             ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
             : 'text-gray-600 dark:text-[#9A9A9A] hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-[#E8E8E6]'
         }`}
-        title="Table Tool (T) - Click on canvas to drop a Table"
+        title="Table Tool (W) - Click on canvas to drop a Table"
       >
         <Table className="w-4.5 h-4.5" />
         <span className="absolute bottom-1 right-1 text-[8px] font-mono font-medium opacity-60 hidden sm:inline">
-          T
+          W
         </span>
       </button>
 

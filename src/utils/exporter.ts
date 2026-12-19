@@ -233,6 +233,9 @@ export function adaptStrokeForExport(stroke: Stroke, targetBgIsLight: boolean): 
   const newColor = colorNeedsChange ? '#1A1A1A' : stroke.color;
 
   if (stroke.type === 'text') {
+    if (stroke.backgroundColor) {
+      return stroke;
+    }
     let newCharColors = stroke.charColors;
     if (stroke.charColors && stroke.charColors.length > 0) {
       newCharColors = stroke.charColors.map(c => (isWhiteOrLightColor(c) ? '#1A1A1A' : c));
@@ -245,6 +248,10 @@ export function adaptStrokeForExport(stroke: Stroke, targetBgIsLight: boolean): 
       color: newColor,
       charColors: newCharColors,
     };
+  }
+
+  if (stroke.type === 'rect' && stroke.filled && stroke.noStroke) {
+    return stroke;
   }
 
   if (newColor === stroke.color) {

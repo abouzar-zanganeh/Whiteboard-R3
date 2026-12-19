@@ -11,6 +11,7 @@ import {
 } from '../utils/mindmap';
 import { resolveCollisionPushes } from '../utils/collisions';
 import { hitTest, getLocalBounds, getBoundsCenter, rotatePoint } from '../utils/geometry';
+import { DEFAULT_TEXT_BG_COLOR, getContrastTextColor, isDefaultContrastColor } from '../utils/textColor';
 
 export interface UseTextEditorProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -45,7 +46,7 @@ export interface UseTextEditorProps {
   doRedo: () => void;
   textInputRef: RefObject<HTMLTextAreaElement | null>;
   textBackdropRef: RefObject<HTMLDivElement | null>;
-  textPosRef: RefObject<{ x: number; y: number; dir: 'ltr' | 'rtl'; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number } | null>;
+  textPosRef: RefObject<{ x: number; y: number; dir: 'ltr' | 'rtl'; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number; backgroundColor?: string } | null>;
   updateTextPos: (pos: any) => void;
   previousTextRef: RefObject<string>;
   editingStrokeSnapshotRef: RefObject<TextStroke | null>;
@@ -53,6 +54,9 @@ export interface UseTextEditorProps {
   onStepFontSize?: (direction: 'increase' | 'decrease') => void;
   onChangeFontSize?: (newSize: number) => void;
   onCommitText?: () => void;
+  textBgColorRef?: RefObject<string>;
+  nextTextFillModeRef?: RefObject<'none' | 'one-shot' | 'persistent'>;
+  onConsumeFilledTextMode?: () => void;
 }
 
 export const useTextEditor = ({
@@ -96,6 +100,9 @@ export const useTextEditor = ({
   onStepFontSize,
   onChangeFontSize,
   onCommitText,
+  textBgColorRef,
+  nextTextFillModeRef,
+  onConsumeFilledTextMode,
 }: UseTextEditorProps) => {
 
   const lastFocusedTimeRef = useRef<number>(0);
@@ -255,6 +262,7 @@ export const useTextEditor = ({
         _fontSize: number;
         isMindMap?: boolean;
         rotation?: number;
+        backgroundColor?: string;
       } = {
         x: anchorWorld.x,
         y: anchorWorld.y,
@@ -263,6 +271,7 @@ export const useTextEditor = ({
         _fontSize: strokeFontSize,
         isMindMap: s.isMindMap,
         rotation: rot || undefined,
+        backgroundColor: s.backgroundColor,
       };
       updateTextPos(newPos);
       s._editing = true;
@@ -357,6 +366,7 @@ export const useTextEditor = ({
           size: strokeSize,
           fontSize: currentTextPos._fontSize || currentFontSize || 24,
           dir: currentTextPos.dir,
+          ...(currentTextPos.backgroundColor ? { backgroundColor: currentTextPos.backgroundColor } : {}),
         };
         strokesRef.current!.push(newTextStroke);
         const newIdx = strokesRef.current!.length - 1;
@@ -445,7 +455,21 @@ export const useTextEditor = ({
       previousTextRef.current = '';
     }
 
-    const defaultTextColor = activeColorRef.current || activeColor || swatches[0] || '#1A1A1A';
+    const fillMode = nextTextFillModeRef?.current || 'none';
+    const isFilledText = fillMode !== 'none';
+    const fillBgColor = isFilledText
+      ? (textBgColorRef?.current || DEFAULT_TEXT_BG_COLOR)
+      : undefined;
+
+    if (fillMode === 'one-shot') {
+      onConsumeFilledTextMode?.();
+    }
+
+    const baseTextColor = activeColorRef.current || activeColor || swatches[0] || '#1A1A1A';
+    const defaultTextColor =
+      fillBgColor && isDefaultContrastColor(baseTextColor)
+        ? getContrastTextColor(fillBgColor)
+        : baseTextColor;
     textCurrentColorRef.current = defaultTextColor;
     setActiveColor(defaultTextColor);
 
@@ -466,12 +490,14 @@ export const useTextEditor = ({
       _screenX: number;
       _fontSize: number;
       rotation?: number;
+      backgroundColor?: string;
     } = {
       x: wp.x,
       y: wp.y,
       dir: textDir,
       _screenX: sp.x,
       _fontSize: _fs,
+      ...(fillBgColor ? { backgroundColor: fillBgColor } : {}),
     };
     updateTextPos(newPos);
 
@@ -736,6 +762,7 @@ export const useTextEditor = ({
         size: strokeSize,
         fontSize: textPosRef.current._fontSize || currentFontSize || 24,
         dir: textPosRef.current.dir as any,
+        ...(textPosRef.current.backgroundColor ? { backgroundColor: textPosRef.current.backgroundColor } : {}),
         _editing: true,
       };
       strokesRef.current!.push(newTextStroke);

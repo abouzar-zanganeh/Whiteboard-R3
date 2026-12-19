@@ -63,7 +63,11 @@ import {
 } from '../utils/pdfAudio';
 import { type MediaPlaybackManager } from '../hooks/useMediaPlaybackManager';
 import { computePageLayouts, PDF_X_OFFSET } from '../utils/pdfCoordinates';
-import { getNextLargerFontSize, getNextSmallerFontSize } from '../utils/textColor';
+import {
+  DEFAULT_TEXT_BG_COLOR,
+  getNextLargerFontSize,
+  getNextSmallerFontSize,
+} from '../utils/textColor';
 import {
   useKeyboardShortcuts,
   DEFAULT_SHORTCUTS,
@@ -423,8 +427,29 @@ export default function Whiteboard({
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<ToolType>(() => settings.defaultTool || 'pen');
-  const [isSamplingColor, setIsSamplingColor] = useState(false);
+  const [samplingTarget, setSamplingTarget] = useState<'foreground' | 'background' | null>(null);
+  const isSamplingColor = samplingTarget !== null;
   const samplerPrevToolRef = useRef<ToolType>('pen');
+
+  // Default background fill color for filled-background text elements (#FFFFFF in both light and dark modes)
+  const [textBgColor, setTextBgColor] = useState<string>(() => {
+    try {
+      return localStorage.getItem('wb-text-bg-color') || DEFAULT_TEXT_BG_COLOR;
+    } catch {
+      return DEFAULT_TEXT_BG_COLOR;
+    }
+  });
+  const textBgColorRef = useRef<string>(textBgColor);
+  useEffect(() => {
+    textBgColorRef.current = textBgColor;
+  }, [textBgColor]);
+
+  // Text background fill mode: 'one-shot' (Shift+D) reverts after placement; 'persistent' (T / menu) stays until commit/tool switch
+  const [textFillMode, setTextFillMode] = useState<'none' | 'one-shot' | 'persistent'>('none');
+  const textFillModeRef = useRef<'none' | 'one-shot' | 'persistent'>('none');
+  const suppressNextClickRef = useRef<boolean>(false);
+  const isFilledTextArmed = textFillMode !== 'none';
+  const [lastSelectedTextSubTool, setLastSelectedTextSubTool] = useState<'plain' | 'filled'>('plain');
   const [isPanningState, setIsPanningState] = useState(false);
   const editingStrokeSnapshotRef = useRef<TextStroke | null>(null);
   const [strokeSize, setStrokeSize] = useState<number>(() => (isVideo ? 3 : 1));
@@ -438,6 +463,10 @@ export default function Whiteboard({
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
   const shapeMenuRef = useRef<HTMLDivElement>(null);
 
+  // Consolidated Text Tool (Plain Text & Highlighted Text) state
+  const [textMenuOpen, setTextMenuOpen] = useState(false);
+  const textMenuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!shapeMenuOpen) return;
     const handleOutsidePointer = (e: PointerEvent) => {
@@ -450,6 +479,19 @@ export default function Whiteboard({
       window.removeEventListener('pointerdown', handleOutsidePointer, true);
     };
   }, [shapeMenuOpen]);
+
+  useEffect(() => {
+    if (!textMenuOpen) return;
+    const handleOutsidePointer = (e: PointerEvent) => {
+      if (textMenuRef.current && !textMenuRef.current.contains(e.target as Node)) {
+        setTextMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutsidePointer, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointer, true);
+    };
+  }, [textMenuOpen]);
 
   // Swatches Context Menu and UI state
   const [swatchMenuOpen, setSwatchMenuOpen] = useState(false);
@@ -995,6 +1037,31 @@ export default function Whiteboard({
     }
   };
 
+  const applyTextBgColorToSelected = useCallback((bgCol: string, onlyExistingFill = false) => {
+    if (selectedIndicesRef.current.length === 0) return;
+    const before = JSON.parse(JSON.stringify(strokesRef.current));
+    let modified = false;
+
+    selectedIndicesRef.current.forEach(idx => {
+      const s = strokesRef.current[idx];
+      if (!s || s.type !== 'text' || (s as TextStroke).isMindMap) return;
+      const ts = s as TextStroke;
+      if (onlyExistingFill && !ts.backgroundColor) return;
+      ts.backgroundColor = bgCol;
+      modified = true;
+    });
+
+    if (modified) {
+      undoStackRef.current.push({
+        type: 'clear',
+        strokes: before,
+      });
+      redoStackRef.current.length = 0;
+      stableRedraw();
+      persistStrokesRef.current();
+    }
+  }, [stableRedraw]);
+
   const closeShortcutPanel = () => {
     setShortcutPanelOpen(false);
   };
@@ -1153,9 +1220,18 @@ export default function Whiteboard({
   stableRedrawRef.current = redraw;
   stableRedrawNowRef.current = redrawNow;
 
+  const consumeFilledTextMode = useCallback(() => {
+    textFillModeRef.current = 'none';
+    setTextFillMode('none');
+  }, []);
+
   const handleSelectTool = (tool: ToolType) => {
-    if (isSamplingColor) {
-      setIsSamplingColor(false);
+    if (samplingTarget !== null) {
+      setSamplingTarget(null);
+    }
+    if (textFillModeRef.current !== 'none') {
+      textFillModeRef.current = 'none';
+      setTextFillMode('none');
     }
     if (textInputRef.current && textInputRef.current.style.display !== 'none') {
       forceBlurTextarea();
@@ -1163,10 +1239,29 @@ export default function Whiteboard({
     setActiveTool(tool);
     if (tool === 'rect' || tool === 'circle' || tool === 'arrow' || tool === 'line') {
       setLastSelectedShape(tool);
+    } else if (tool === 'text') {
+      setLastSelectedTextSubTool('plain');
     }
     updateSelection([]);
     redraw();
   };
+
+  const handleSelectFilledTextTool = useCallback((mode: 'one-shot' | 'persistent' = 'persistent') => {
+    if (samplingTarget !== null) {
+      setSamplingTarget(null);
+    }
+    if (textInputRef.current && textInputRef.current.style.display !== 'none') {
+      forceBlurTextarea();
+    }
+    textFillModeRef.current = mode;
+    setTextFillMode(mode);
+    if (mode === 'persistent') {
+      setLastSelectedTextSubTool('filled');
+    }
+    setActiveTool('text');
+    updateSelection([]);
+    redraw();
+  }, [samplingTarget, updateSelection, redraw]);
 
   // Re-sync active text editing backdrop when theme or text backdrop dependencies change
   useEffect(() => {
@@ -1258,7 +1353,13 @@ export default function Whiteboard({
     onQuickExport: handleQuickExport,
     onStepFontSize: handleStepFontSize,
     onChangeFontSize: handleChangeFontSize,
-    onCommitText: commitAutoPanViewport,
+    onCommitText: () => {
+      commitAutoPanViewport();
+      consumeFilledTextMode();
+    },
+    textBgColorRef,
+    nextTextFillModeRef: textFillModeRef,
+    onConsumeFilledTextMode: consumeFilledTextMode,
   });
 
   repositionTextareaRef.current = repositionTextarea;
@@ -1308,6 +1409,10 @@ export default function Whiteboard({
   });
 
   const handleWhiteboardClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     const sp = getScreenPos(e);
     const wp = screenToWorld(sp.x, sp.y);
 
@@ -1812,24 +1917,78 @@ export default function Whiteboard({
     zoomMarqueeBoundsRef,
     setZoomMarqueeBounds,
     onStepFontSize: handleStepFontSize,
+    textFillModeRef,
+    textBgColorRef,
+    suppressNextClickRef,
   });
 
-  // ── Eyedropper / Color Sampler Action (Internal Canvas Zero-Latency Sampler) ──
+  // ── Eyedropper / Color Sampler Actions (Internal Canvas Zero-Latency Sampler) ──
   const handleTriggerEyedropper = useCallback(() => {
     if (isDrawingRef.current) return;
-    if (isSamplingColor) {
-      setIsSamplingColor(false);
+    if (samplingTarget === 'foreground') {
+      setSamplingTarget(null);
       setActiveTool(samplerPrevToolRef.current);
       return;
     }
 
-    samplerPrevToolRef.current = activeTool;
-    setIsSamplingColor(true);
-  }, [activeTool, isSamplingColor, setActiveTool]);
+    if (samplingTarget === null) {
+      samplerPrevToolRef.current = activeTool;
+    }
+    setSamplingTarget('foreground');
+  }, [activeTool, samplingTarget, setActiveTool]);
+
+  const handleTriggerTextBgEyedropper = useCallback(() => {
+    if (isDrawingRef.current) return;
+    if (samplingTarget === 'background') {
+      setSamplingTarget(null);
+      setActiveTool(samplerPrevToolRef.current);
+      return;
+    }
+
+    if (samplingTarget === null) {
+      samplerPrevToolRef.current = activeTool;
+    }
+    setSamplingTarget('background');
+  }, [activeTool, samplingTarget, setActiveTool]);
 
   const handleCommitSampledColor = useCallback((pickedColor: string) => {
-    setIsSamplingColor(false);
+    const currentTarget = samplingTarget || 'foreground';
+    setSamplingTarget(null);
     const prevTool = samplerPrevToolRef.current;
+
+    if (currentTarget === 'background') {
+      // 1. Update default text background color & persist
+      setTextBgColor(pickedColor);
+      textBgColorRef.current = pickedColor;
+      try {
+        localStorage.setItem('wb-text-bg-color', pickedColor);
+      } catch {
+        // Ignore storage write errors
+      }
+
+      // 2. Apply to selected non-mind-map text elements on canvas
+      applyTextBgColorToSelected(pickedColor, false);
+
+      // 3. If text editor is active, update active editing text background color
+      if (textInputRef.current && textInputRef.current.style.display !== 'none') {
+        if (textPosRef.current) {
+          textPosRef.current.backgroundColor = pickedColor;
+        }
+        const editIdx = strokesRef.current.findIndex(s => s._editing);
+        if (editIdx !== -1 && strokesRef.current[editIdx].type === 'text') {
+          (strokesRef.current[editIdx] as TextStroke).backgroundColor = pickedColor;
+          redraw();
+        }
+        syncTextBackdrop();
+        textInputRef.current.focus({ preventScroll: true });
+      }
+
+      // 4. Restore previous tool (transient action guarantee)
+      setActiveTool(prevTool);
+
+      triggerToast(`Sampled text background ${pickedColor.toUpperCase()}`);
+      return;
+    }
 
     // Resolve target swatch slot
     let targetIdx = activeSwatchIdxRef.current;
@@ -1883,9 +2042,11 @@ export default function Whiteboard({
 
     triggerToast(`Sampled color ${pickedColor.toUpperCase()} to swatch ${targetIdx + 1}`);
   }, [
+    samplingTarget,
     swatches,
     updateSwatchAtIndex,
     applyColorToSelected,
+    applyTextBgColorToSelected,
     redraw,
     syncTextBackdrop,
     triggerToast,
@@ -1893,7 +2054,7 @@ export default function Whiteboard({
   ]);
 
   const handleCancelSampleColor = useCallback(() => {
-    setIsSamplingColor(false);
+    setSamplingTarget(null);
     setActiveTool(samplerPrevToolRef.current);
   }, [setActiveTool]);
 
@@ -1907,8 +2068,28 @@ export default function Whiteboard({
     textCurrentColorRef.current = defaultColor;
     setActiveSwatchIdx(0);
     applyColorToSelected(defaultColor);
-    triggerToast('Reset color palette to defaults');
-  }, [resetSwatches, applyColorToSelected, triggerToast]);
+
+    // Reset default text background fill color to #FFFFFF (in both dark and light modes)
+    setTextBgColor(DEFAULT_TEXT_BG_COLOR);
+    textBgColorRef.current = DEFAULT_TEXT_BG_COLOR;
+    try {
+      localStorage.setItem('wb-text-bg-color', DEFAULT_TEXT_BG_COLOR);
+    } catch {
+      // Ignore storage write errors
+    }
+    applyTextBgColorToSelected(DEFAULT_TEXT_BG_COLOR, true);
+    if (textInputRef.current && textInputRef.current.style.display !== 'none' && textPosRef.current?.backgroundColor) {
+      textPosRef.current.backgroundColor = DEFAULT_TEXT_BG_COLOR;
+      const editIdx = strokesRef.current.findIndex(s => s._editing);
+      if (editIdx !== -1 && strokesRef.current[editIdx].type === 'text' && (strokesRef.current[editIdx] as TextStroke).backgroundColor) {
+        (strokesRef.current[editIdx] as TextStroke).backgroundColor = DEFAULT_TEXT_BG_COLOR;
+        redraw();
+      }
+      syncTextBackdrop();
+    }
+
+    triggerToast('Reset color palette and text background to defaults');
+  }, [resetSwatches, applyColorToSelected, applyTextBgColorToSelected, redraw, syncTextBackdrop, triggerToast]);
 
   // ── Keyboard Shortcuts Listener Hook ──
   useKeyboardShortcuts({
@@ -1977,6 +2158,8 @@ export default function Whiteboard({
     onStartMindMapPresentation: handleStartMindMapPresentation,
     isMindMapPresenting,
     onTriggerEyedropper: handleTriggerEyedropper,
+    onTriggerTextBgEyedropper: handleTriggerTextBgEyedropper,
+    onSelectFilledTextTool: handleSelectFilledTextTool,
     onSelectSwatchIndex: setActiveSwatchIdx,
     onResetColors: handleResetColors,
     isModalOpen:
@@ -2306,7 +2489,14 @@ export default function Whiteboard({
         shapeMenuOpen={shapeMenuOpen}
         setShapeMenuOpen={setShapeMenuOpen}
         shapeMenuRef={shapeMenuRef}
+        isFilledTextArmed={isFilledTextArmed}
+        lastSelectedTextSubTool={lastSelectedTextSubTool}
+        textBgColor={textBgColor}
+        textMenuOpen={textMenuOpen}
+        setTextMenuOpen={setTextMenuOpen}
+        textMenuRef={textMenuRef}
         onSelectTool={handleSelectTool}
+        onSelectFilledTextTool={handleSelectFilledTextTool}
         toolbarStyle={settings.toolbarStyle}
       />
 
@@ -2386,11 +2576,12 @@ export default function Whiteboard({
       )}
 
       {/* Zero-Latency Internal Canvas Color Sampler */}
-      {isSamplingColor && (
+      {samplingTarget && (
         <CanvasColorSampler
           canvasRef={canvasRef}
           resolvedDark={resolvedDark}
-          activeColor={activeColor}
+          activeColor={samplingTarget === 'background' ? textBgColor : activeColor}
+          target={samplingTarget}
           onSampleColor={handleCommitSampledColor}
           onCancel={handleCancelSampleColor}
         />

@@ -226,9 +226,14 @@ export function renderShape(
     ctx.stroke();
   } else if (s.type === 'rect') {
     if (s.filled) {
+      if (s.noStroke) {
+        ctx.fillStyle = s.color;
+      }
       ctx.fillRect(s.x, s.y, s.w, s.h);
     }
-    ctx.strokeRect(s.x, s.y, s.w, s.h);
+    if (!s.noStroke) {
+      ctx.strokeRect(s.x, s.y, s.w, s.h);
+    }
   } else if (s.type === 'circle') {
     ctx.beginPath();
     ctx.ellipse(s.cx, s.cy, Math.abs(s.rx), Math.abs(s.ry), 0, 0, Math.PI * 2);
@@ -270,6 +275,21 @@ export function renderShape(
 
     const charColors = s.charColors || [];
     const lines = s.text.split('\n');
+
+    // Optional per-line highlighter background fill (no extra padding, borders, or rounded corners)
+    if (s.backgroundColor && !s.isMindMap) {
+      const bgTopOffset = fontSize * 0.93;
+      const bgHeight = fontSize * 1.23;
+      ctx.fillStyle = s.backgroundColor;
+      lines.forEach((line, i) => {
+        if (!line) return;
+        const lineW = ctx.measureText(line).width;
+        if (lineW <= 0) return;
+        const lineY = s.y + i * lineH;
+        const bgX = s.dir === 'rtl' ? s.x - lineW : s.x;
+        ctx.fillRect(bgX, lineY - bgTopOffset, lineW, bgHeight);
+      });
+    }
 
     if (!charColors.length) {
       ctx.fillStyle = getEffectiveTextColor(s, isDark);

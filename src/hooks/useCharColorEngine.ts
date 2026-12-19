@@ -10,7 +10,7 @@ export interface UseCharColorEngineOptions {
   activeColorRef: React.MutableRefObject<string>;
   resolvedDarkRef: React.MutableRefObject<boolean>;
   strokesRef: React.MutableRefObject<Stroke[]>;
-  textPosRef: React.MutableRefObject<{ x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number } | null>;
+  textPosRef: React.MutableRefObject<{ x: number; y: number; dir: string; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number; backgroundColor?: string } | null>;
   activeTool: ToolType;
   defaultMindMapTheme: string;
   swatches: string[];
@@ -122,9 +122,13 @@ export function useCharColorEngine({
     const isMindMapEditing = editingStroke ? !!editingStroke.isMindMap : (activeTool === 'mindmap' || !!textPosRef.current?.isMindMap);
     const editingTheme = editingStroke?.mindMapTheme || defaultMindMapTheme;
 
+    const editingBgColor = editingStroke ? editingStroke.backgroundColor : textPosRef.current?.backgroundColor;
+    const effectiveBgColor = !isMindMapEditing ? editingBgColor : undefined;
+
     const subject = editingStroke || {
       isMindMap: isMindMapEditing,
       mindMapTheme: editingTheme,
+      backgroundColor: effectiveBgColor,
       color: textCurrentColorRef.current || activeColorRef.current || swatches[0] || (isDark ? '#F0F0EE' : '#1A1A1A'),
     };
 
@@ -153,7 +157,19 @@ export function useCharColorEngine({
 
     const flushRun = () => {
       if (runText) {
-        html += `<span style="color: ${escapeHtml(runColor)}">${escapeHtml(runText)}</span>`;
+        if (effectiveBgColor) {
+          const segments = runText.split('\n');
+          const bgStyle = `background-color: ${escapeHtml(effectiveBgColor)};`;
+          html += segments
+            .map(seg =>
+              seg
+                ? `<span style="color: ${escapeHtml(runColor)}; ${bgStyle}">${escapeHtml(seg)}</span>`
+                : ''
+            )
+            .join('\n');
+        } else {
+          html += `<span style="color: ${escapeHtml(runColor)}">${escapeHtml(runText)}</span>`;
+        }
         runText = '';
       }
     };

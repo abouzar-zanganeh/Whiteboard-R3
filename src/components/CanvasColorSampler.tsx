@@ -6,6 +6,7 @@ export interface CanvasColorSamplerProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   resolvedDark: boolean;
   activeColor: string;
+  target?: 'foreground' | 'background';
   onSampleColor: (color: string) => void;
   onCancel: () => void;
 }
@@ -14,6 +15,7 @@ export const CanvasColorSampler: React.FC<CanvasColorSamplerProps> = ({
   canvasRef,
   resolvedDark,
   activeColor,
+  target = 'foreground',
   onSampleColor,
   onCancel,
 }) => {
@@ -87,7 +89,11 @@ export const CanvasColorSampler: React.FC<CanvasColorSamplerProps> = ({
       {/* Top Banner Guide */}
       <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[160] pointer-events-none flex items-center gap-2.5 bg-gray-900/90 dark:bg-white/95 text-white dark:text-gray-900 px-4 py-2 rounded-full text-xs font-medium shadow-xl backdrop-blur-md border border-gray-700/50 dark:border-gray-200 animate-in fade-in slide-in-from-top-3 duration-150">
         <Pipette className="w-4 h-4 text-blue-400 dark:text-blue-600 animate-pulse" />
-        <span className="font-sans">Eyedropper active: Click canvas to sample color</span>
+        <span className="font-sans">
+          {target === 'background'
+            ? 'Eyedropper active: Click canvas to sample text background color'
+            : 'Eyedropper active: Click canvas to sample color'}
+        </span>
         <span className="text-[10px] font-mono opacity-80 bg-white/20 dark:bg-black/10 px-1.5 py-0.5 rounded ml-1">
           ESC to cancel
         </span>

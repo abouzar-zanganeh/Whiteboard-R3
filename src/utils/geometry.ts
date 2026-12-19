@@ -111,6 +111,87 @@ export function getBoundsCenter(b: Bounds): Point {
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
 
+/**
+ * Returns a stroke's unpadded local geometry bounds (no hit-test or selection padding),
+ * used as the canonical anchor frame during resizing so opposite edges stay fixed.
+ */
+export function getTightLocalBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
+  if (s.type === 'pen') {
+    if (!s.points || !s.points.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    s.points.forEach(([x, y]) => {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    });
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  if (s.type === 'line' || s.type === 'arrow') {
+    const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2);
+    const x1 = Math.max(s.x1, s.x2), y1 = Math.max(s.y1, s.y2);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  if (s.type === 'rect') {
+    const x0 = Math.min(s.x, s.x + s.w), y0 = Math.min(s.y, s.y + s.h);
+    return { x: x0, y: y0, w: Math.abs(s.w), h: Math.abs(s.h) };
+  }
+  if (s.type === 'circle') {
+    return {
+      x: s.cx - Math.abs(s.rx),
+      y: s.cy - Math.abs(s.ry),
+      w: Math.abs(s.rx) * 2,
+      h: Math.abs(s.ry) * 2,
+    };
+  }
+  if (s.type === 'text') {
+    if (s.isMindMap) {
+      const box = getMindMapNodeBox(s as TextStroke, ctx2d);
+      return { x: box.x, y: box.y, w: box.w, h: box.h };
+    }
+    const fontSize = s.fontSize ?? (s.size * 6 + 10);
+    const lines = s.text.split('\n');
+    const lineH = fontSize * 1.5;
+
+    let maxW = 10;
+    if (ctx2d) {
+      ctx2d.save();
+      ctx2d.font = `${fontSize}px "VazirComicSans", sans-serif`;
+      maxW = Math.max(...lines.map(l => ctx2d.measureText(l).width), 10);
+      ctx2d.restore();
+    } else {
+      const longestLine = lines.reduce((a, b) => (a.length > b.length ? a : b), '');
+      maxW = longestLine.length * (fontSize * 0.6);
+    }
+
+    const bx = s.dir === 'rtl' ? s.x - maxW : s.x;
+    const ascender = fontSize * 0.75;
+    const descender = fontSize * 0.2;
+    const totalH = (lines.length - 1) * lineH + ascender + descender;
+    return { x: bx, y: s.y - ascender, w: maxW, h: totalH };
+  }
+  if (s.type === 'table') {
+    const layout = getTableLayout(s, ctx2d);
+    return {
+      x: s.x,
+      y: s.y,
+      w: layout.totalWidth,
+      h: layout.totalHeight,
+    };
+  }
+  if (s.type === 'image') {
+    const x0 = Math.min(s.x, s.x + s.w);
+    const y0 = Math.min(s.y, s.y + s.h);
+    return {
+      x: x0,
+      y: y0,
+      w: Math.abs(s.w),
+      h: Math.abs(s.h),
+    };
+  }
+  return null;
+}
+
 export function getLocalBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
   const pad = Math.max((s.size || 2) * 0.5, 6);
   if (s.type === 'pen') {

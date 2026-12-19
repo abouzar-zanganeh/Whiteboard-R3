@@ -44,6 +44,7 @@ export interface RectStroke extends BaseStroke {
   w: number;
   h: number;
   filled?: boolean;
+  noStroke?: boolean;
 }
 
 export interface CircleStroke extends BaseStroke {
@@ -63,6 +64,7 @@ export interface TextStroke extends BaseStroke {
   dir: 'ltr' | 'rtl';
   fontSize?: number;
   charColors?: string[];
+  backgroundColor?: string;
   isMindMap?: boolean;
   mindMapId?: string;
   parentId?: string;
