@@ -45,6 +45,7 @@ export interface UseTextEditorProps {
   doUndo: () => void;
   doRedo: () => void;
   textInputRef: RefObject<HTMLTextAreaElement | null>;
+  textBgRef?: RefObject<HTMLDivElement | null>;
   textBackdropRef: RefObject<HTMLDivElement | null>;
   textPosRef: RefObject<{ x: number; y: number; dir: 'ltr' | 'rtl'; _screenX: number; _fontSize: number; isMindMap?: boolean; rotation?: number; backgroundColor?: string } | null>;
   updateTextPos: (pos: any) => void;
@@ -91,6 +92,7 @@ export const useTextEditor = ({
   doUndo,
   doRedo,
   textInputRef,
+  textBgRef,
   textBackdropRef,
   textPosRef,
   updateTextPos,
@@ -107,6 +109,14 @@ export const useTextEditor = ({
 
   const lastFocusedTimeRef = useRef<number>(0);
   const TEXT_BOX_INSET = 5; // 4px p-1 padding + 1px border
+
+  const hideTextBg = () => {
+    if (textBgRef?.current) {
+      textBgRef.current.style.display = 'none';
+      textBgRef.current.style.transform = '';
+      textBgRef.current.style.transformOrigin = '';
+    }
+  };
 
   const forceBlurTextarea = () => {
     lastFocusedTimeRef.current = 0;
@@ -402,6 +412,7 @@ export const useTextEditor = ({
       textBackdropRef.current.style.transform = '';
       textBackdropRef.current.style.transformOrigin = '';
     }
+    hideTextBg();
     updateTextPos(null);
     cleanEmptyMindMapNodes(strokesRef.current!);
     setActiveTool('select');
@@ -570,6 +581,7 @@ export const useTextEditor = ({
         if (e.shiftKey) {
           if (textInputRef.current) textInputRef.current.style.display = 'none';
           if (textBackdropRef.current) textBackdropRef.current.style.display = 'none';
+          hideTextBg();
           updateTextPos(null);
           cleanEmptyMindMapNodes(strokesRef.current!);
 
@@ -585,6 +597,7 @@ export const useTextEditor = ({
         } else {
           if (textInputRef.current) textInputRef.current.style.display = 'none';
           if (textBackdropRef.current) textBackdropRef.current.style.display = 'none';
+          hideTextBg();
           updateTextPos(null);
 
           const ctx = canvasRef.current?.getContext('2d') || undefined;
@@ -608,6 +621,7 @@ export const useTextEditor = ({
 
         if (textInputRef.current) textInputRef.current.style.display = 'none';
         if (textBackdropRef.current) textBackdropRef.current.style.display = 'none';
+        hideTextBg();
         updateTextPos(null);
 
         const ctx = canvasRef.current?.getContext('2d') || undefined;
@@ -697,6 +711,7 @@ export const useTextEditor = ({
         textBackdropRef.current.style.transform = '';
         textBackdropRef.current.style.transformOrigin = '';
       }
+      hideTextBg();
       updateTextPos(null);
       cleanEmptyMindMapNodes(strokesRef.current!);
       redraw();

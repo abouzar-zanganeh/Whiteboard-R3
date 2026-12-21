@@ -231,3 +231,289 @@ export function sampleColorAtPoint(
 
   return defaultBg;
 }
+
+let patchCanvas: HTMLCanvasElement | null = null;
+let patchCtx: CanvasRenderingContext2D | null = null;
+
+function getPatchContext(size: number): CanvasRenderingContext2D | null {
+  if (typeof document === 'undefined') return null;
+  if (!patchCanvas) {
+    patchCanvas = document.createElement('canvas');
+    patchCanvas.width = size;
+    patchCanvas.height = size;
+    try {
+      patchCtx = patchCanvas.getContext('2d', { willReadFrequently: true });
+    } catch {
+      patchCtx = patchCanvas.getContext('2d');
+    }
+  } else if (patchCanvas.width !== size || patchCanvas.height !== size) {
+    patchCanvas.width = size;
+    patchCanvas.height = size;
+  }
+  return patchCtx;
+}
+
+function drawAlignedPatch(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLCanvasElement | HTMLVideoElement,
+  sourceWidth: number,
+  sourceHeight: number,
+  destRect: { left: number; top: number; width: number; height: number },
+  clientX: number,
+  clientY: number,
+  radius: number,
+  size: number,
+  filter: string
+): boolean {
+  if (sourceWidth <= 0 || sourceHeight <= 0 || destRect.width <= 0 || destRect.height <= 0) {
+    return false;
+  }
+
+  const patchLeft = clientX - radius;
+  const patchTop = clientY - radius;
+  const patchRight = patchLeft + size;
+  const patchBottom = patchTop + size;
+
+  const interLeft = Math.max(patchLeft, destRect.left);
+  const interTop = Math.max(patchTop, destRect.top);
+  const interRight = Math.min(patchRight, destRect.left + destRect.width);
+  const interBottom = Math.min(patchBottom, destRect.top + destRect.height);
+
+  if (interRight <= interLeft || interBottom <= interTop) {
+    return false;
+  }
+
+  const scaleX = sourceWidth / destRect.width;
+  const scaleY = sourceHeight / destRect.height;
+
+  const sx = (interLeft - destRect.left) * scaleX;
+  const sy = (interTop - destRect.top) * scaleY;
+  const sw = Math.max(1e-3, (interRight - interLeft) * scaleX);
+  const sh = Math.max(1e-3, (interBottom - interTop) * scaleY);
+
+  const dx = interLeft - patchLeft;
+  const dy = interTop - patchTop;
+  const dw = interRight - interLeft;
+  const dh = interBottom - interTop;
+
+  try {
+    ctx.save();
+    ctx.filter = filter;
+    ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+    ctx.restore();
+    return true;
+  } catch {
+    ctx.restore();
+    return false;
+  }
+}
+
+function medianChannel(values: number[]): number {
+  values.sort((a, b) => a - b);
+  const mid = values.length >> 1;
+  return values.length % 2 === 1
+    ? values[mid]
+    : (values[mid - 1] + values[mid]) / 2;
+}
+
+/**
+ * Samples a (2*radius+1)x(2*radius+1) CSS-pixel patch centered on (clientX, clientY)
+ * across the visible stack (theme background, underlying PDF/video layer, and main canvas)
+ * and returns the per-channel median hex color to resist thin strokes, anti-aliasing, and noise.
+ */
+export function sampleMedianColorAtPoint(
+  clientX: number,
+  clientY: number,
+  canvas: HTMLCanvasElement | null,
+  resolvedDark: boolean,
+  radius = 2
+): string {
+  const defaultBg = resolvedDark ? '#1C1C1E' : '#F7F7F5';
+  if (!canvas) return defaultBg;
+
+  const safeRadius = Math.max(0, Math.floor(radius));
+  const size = safeRadius * 2 + 1;
+  const ctx = getPatchContext(size);
+  if (!ctx) return sampleColorAtPoint(clientX, clientY, canvas, resolvedDark);
+
+  ctx.save();
+  ctx.filter = 'none';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = defaultBg;
+  ctx.fillRect(0, 0, size, size);
+  ctx.restore();
+
+  // 1. Composite underlying PDF canvas or video frame first
+  if (typeof document !== 'undefined') {
+    let drewUnderlay = false;
+
+    const pdfCanvases = Array.from(
+      document.querySelectorAll<HTMLCanvasElement>('canvas[data-pdf-canvas="true"]')
+    );
+    const candidateCanvases =
+      pdfCanvases.length > 0
+        ? pdfCanvases
+        : Array.from(document.querySelectorAll<HTMLCanvasElement>('canvas')).filter(c => c !== canvas);
+
+    for (const el of candidateCanvases) {
+      const subRect = el.getBoundingClientRect();
+      if (
+        clientX >= subRect.left &&
+        clientX <= subRect.right &&
+        clientY >= subRect.top &&
+        clientY <= subRect.bottom &&
+        subRect.width > 0 &&
+        subRect.height > 0
+      ) {
+        const isDarkFiltered =
+          el.getAttribute('data-dark-filtered') === 'true' ||
+          (resolvedDark && (el.closest('[style*="invert"]') !== null || el.style.filter?.includes('invert')));
+
+        // White PDF page fallback beneath possibly transparent PDF regions
+        ctx.save();
+        ctx.filter = 'none';
+        ctx.fillStyle = isDarkFiltered ? '#1C1C1E' : '#FFFFFF';
+        ctx.fillRect(0, 0, size, size);
+        ctx.restore();
+
+        const filter = isDarkFiltered ? 'invert(0.9) hue-rotate(180deg) brightness(0.9)' : 'none';
+        drewUnderlay = drawAlignedPatch(
+          ctx,
+          el,
+          el.width,
+          el.height,
+          subRect,
+          clientX,
+          clientY,
+          safeRadius,
+          size,
+          filter
+        );
+        if (drewUnderlay) break;
+      }
+    }
+
+    if (!drewUnderlay) {
+      const videos = Array.from(document.querySelectorAll<HTMLVideoElement>('video'));
+      for (const el of videos) {
+        if (el.videoWidth > 0 && el.videoHeight > 0) {
+          const vRect = el.getBoundingClientRect();
+          if (
+            clientX >= vRect.left &&
+            clientX <= vRect.right &&
+            clientY >= vRect.top &&
+            clientY <= vRect.bottom &&
+            vRect.width > 0 &&
+            vRect.height > 0
+          ) {
+            const elemAspect = vRect.width / vRect.height;
+            const videoAspect = el.videoWidth / el.videoHeight;
+            let renderW = vRect.width;
+            let renderH = vRect.height;
+            let offsetX = 0;
+            let offsetY = 0;
+
+            if (elemAspect > videoAspect) {
+              renderW = vRect.height * videoAspect;
+              offsetX = (vRect.width - renderW) / 2;
+            } else {
+              renderH = vRect.width / videoAspect;
+              offsetY = (vRect.height - renderH) / 2;
+            }
+
+            const videoRect = {
+              left: vRect.left + offsetX,
+              top: vRect.top + offsetY,
+              width: renderW,
+              height: renderH,
+            };
+
+            // Letterbox/pillarbox area background
+            ctx.save();
+            ctx.filter = 'none';
+            ctx.fillStyle = '#0F0F11';
+            ctx.fillRect(0, 0, size, size);
+            ctx.restore();
+
+            drewUnderlay = drawAlignedPatch(
+              ctx,
+              el,
+              el.videoWidth,
+              el.videoHeight,
+              videoRect,
+              clientX,
+              clientY,
+              safeRadius,
+              size,
+              'none'
+            );
+            break;
+          }
+        }
+      }
+    }
+
+    if (!drewUnderlay) {
+      const elements = document.elementsFromPoint(clientX, clientY);
+      for (const el of elements) {
+        if (el instanceof HTMLCanvasElement && el !== canvas) {
+          const subRect = el.getBoundingClientRect();
+          if (
+            drawAlignedPatch(
+              ctx,
+              el,
+              el.width,
+              el.height,
+              subRect,
+              clientX,
+              clientY,
+              safeRadius,
+              size,
+              'none'
+            )
+          ) {
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Composite the main annotation canvas on top
+  const rect = canvas.getBoundingClientRect();
+  drawAlignedPatch(
+    ctx,
+    canvas,
+    canvas.width,
+    canvas.height,
+    rect,
+    clientX,
+    clientY,
+    safeRadius,
+    size,
+    'none'
+  );
+
+  // 3. Read the patch once and compute per-channel median
+  try {
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const rs: number[] = [];
+    const gs: number[] = [];
+    const bs: number[] = [];
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 0) {
+        rs.push(data[i]);
+        gs.push(data[i + 1]);
+        bs.push(data[i + 2]);
+      }
+    }
+
+    if (rs.length === 0) return defaultBg;
+    return rgbToHex(medianChannel(rs), medianChannel(gs), medianChannel(bs));
+  } catch (err) {
+    console.warn('Median patch pixel sampling failed:', err);
+    return sampleColorAtPoint(clientX, clientY, canvas, resolvedDark);
+  }
+}
+

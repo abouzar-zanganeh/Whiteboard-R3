@@ -178,6 +178,7 @@ export default function Whiteboard({
 
   const textInputRef = useRef<HTMLTextAreaElement | null>(null);
   const textBackdropRef = useRef<HTMLDivElement | null>(null);
+  const textBgRef = useRef<HTMLDivElement | null>(null);
   const charColorsRef = useRef<string[]>([]);
   const textPosRef = useRef<any>(null);
   const [textPos, setTextPos] = useState<any>(null);
@@ -522,6 +523,10 @@ export default function Whiteboard({
   });
 
   const { syncTextBackdrop, updateCharColorsOnInput } = useCharColorEngine({
+    textBgRef,
+    canvasRef,
+    scaleRef,
+    worldToScreen,
     textInputRef,
     textBackdropRef,
     charColorsRef,
@@ -1347,6 +1352,7 @@ export default function Whiteboard({
     doUndo,
     doRedo,
     textInputRef,
+    textBgRef,
     textBackdropRef,
     textPosRef,
     updateTextPos,
@@ -1961,6 +1967,7 @@ export default function Whiteboard({
     onStepFontSize: handleStepFontSize,
     textFillModeRef,
     textBgColorRef,
+    resolvedDarkRef,
     suppressNextClickRef,
   });
 
@@ -2474,6 +2481,7 @@ export default function Whiteboard({
 
       {/* Persian/English Typing Box overlay */}
       <TextEditorOverlay
+        textBgRef={textBgRef}
         textInputRef={textInputRef}
         textBackdropRef={textBackdropRef}
         textPos={textPos}

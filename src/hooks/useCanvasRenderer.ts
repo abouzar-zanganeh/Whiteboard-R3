@@ -2,6 +2,7 @@ import { useEffect, useCallback, MutableRefObject, useRef } from 'react';
 import { Stroke, TextStroke, Bounds, MindMapAnimNode } from '../types';
 import { getBounds } from '../utils/geometry';
 import { renderShape, drawSelectionBox } from '../utils/renderer';
+import { isLightBackgroundColor } from '../utils/textColor';
 import {
   layoutMindMapTree,
   renderMindMapConnections,
@@ -292,7 +293,21 @@ export function useCanvasRenderer({
 
     // Render active drawing stroke
     if (activeDrawingRef.current) {
-      renderShape(ctx, activeDrawingRef.current, resolvedDarkRef.current);
+      const activeStroke = activeDrawingRef.current;
+      renderShape(ctx, activeStroke, resolvedDarkRef.current);
+
+      // Transient dashed guide outline for borderless mask rectangles during active drag
+      if (activeStroke.type === 'rect' && activeStroke.filled && activeStroke.noStroke) {
+        ctx.save();
+        const invScale = 1 / (scaleRef.current || 1);
+        ctx.strokeStyle = isLightBackgroundColor(activeStroke.color)
+          ? 'rgba(0, 0, 0, 0.45)'
+          : 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = invScale;
+        ctx.setLineDash([4 * invScale, 4 * invScale]);
+        ctx.strokeRect(activeStroke.x, activeStroke.y, activeStroke.w, activeStroke.h);
+        ctx.restore();
+      }
     }
 
     // Draw marquee selection box if active

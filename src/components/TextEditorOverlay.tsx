@@ -1,6 +1,7 @@
 import React from 'react';
 
 export interface TextEditorOverlayProps {
+  textBgRef?: React.RefObject<HTMLDivElement | null>;
   textInputRef: React.RefObject<HTMLTextAreaElement | null>;
   textBackdropRef: React.RefObject<HTMLDivElement | null>;
   textPos: {
@@ -22,6 +23,7 @@ export interface TextEditorOverlayProps {
 }
 
 export const TextEditorOverlay: React.FC<TextEditorOverlayProps> = ({
+  textBgRef,
   textInputRef,
   textBackdropRef,
   textPos,
@@ -35,6 +37,14 @@ export const TextEditorOverlay: React.FC<TextEditorOverlayProps> = ({
 }) => {
   return (
     <>
+      {/* Exact canvas-matched background fill layer for Highlighted Text */}
+      <div
+        ref={textBgRef}
+        className="absolute z-[108] pointer-events-none hidden"
+        style={{
+          boxSizing: 'border-box',
+        }}
+      />
       {/* Persian/English Typing Box overlay backdrop */}
       <div
         ref={textBackdropRef}

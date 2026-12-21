@@ -22,6 +22,7 @@ import { resolveCollisionPushes } from '../utils/collisions';
 import { useMindMapDrag } from './useMindMapDrag';
 import { useMindMapCollapse } from './useMindMapCollapse';
 import { expandGroupIndices } from './useGrouping';
+import { sampleMedianColorAtPoint } from '../utils/colorSampler';
 
 export interface UsePointerHandlersProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -144,6 +145,7 @@ export interface UsePointerHandlersProps {
   onStepFontSize?: (direction: 'increase' | 'decrease') => void;
   textFillModeRef?: React.MutableRefObject<'none' | 'one-shot' | 'persistent'>;
   textBgColorRef?: React.MutableRefObject<string>;
+  resolvedDarkRef?: React.MutableRefObject<boolean>;
   suppressNextClickRef?: React.MutableRefObject<boolean>;
 }
 
@@ -241,6 +243,7 @@ export function usePointerHandlers({
   onStepFontSize,
   textFillModeRef,
   textBgColorRef,
+  resolvedDarkRef,
   suppressNextClickRef,
 }: UsePointerHandlersProps) {
 
@@ -258,6 +261,7 @@ export function usePointerHandlers({
   const isMaskDraggingRef = useRef<boolean>(false);
   const maskDragStartScreenRef = useRef<Point>({ x: 0, y: 0 });
   const maskDragStartWorldRef = useRef<Point>({ x: 0, y: 0 });
+  const maskDragColorRef = useRef<string | null>(null);
 
   React.useEffect(() => {
     return () => {
@@ -419,6 +423,7 @@ export function usePointerHandlers({
         if (isMaskDragPendingRef.current || isMaskDraggingRef.current) {
           isMaskDragPendingRef.current = false;
           isMaskDraggingRef.current = false;
+          maskDragColorRef.current = null;
           activeDrawingRef.current = null;
           redraw();
         }
@@ -522,12 +527,19 @@ export function usePointerHandlers({
       suppressNextClickRef.current = false;
     }
 
-    if (activeTool === 'text' && textFillModeRef?.current && textFillModeRef.current !== 'none') {
+    if (activeTool === 'text' && (!textFillModeRef?.current || textFillModeRef.current === 'none')) {
       if (textPosRef.current || document.activeElement === textInputRef.current) {
         return;
       }
       const sp = getScreenPos(e);
       const wp = screenToWorld(sp.x, sp.y);
+      maskDragColorRef.current = sampleMedianColorAtPoint(
+        e.clientX,
+        e.clientY,
+        canvas,
+        resolvedDarkRef?.current ?? false,
+        2
+      );
       isMaskDragPendingRef.current = true;
       isMaskDraggingRef.current = false;
       maskDragStartScreenRef.current = sp;
@@ -835,7 +847,7 @@ export function usePointerHandlers({
         const sy0 = maskDragStartWorldRef.current.y;
         activeDrawingRef.current = {
           type: 'rect',
-          color: textBgColorRef?.current || '#FFFFFF',
+          color: maskDragColorRef.current ?? (resolvedDarkRef?.current ? '#1C1C1E' : '#F7F7F5'),
           size: 1,
           x: Math.min(sx0, wp.x),
           y: Math.min(sy0, wp.y),
@@ -1138,6 +1150,7 @@ export function usePointerHandlers({
       const wasDragging = isMaskDraggingRef.current;
       isMaskDragPendingRef.current = false;
       isMaskDraggingRef.current = false;
+      maskDragColorRef.current = null;
 
       if (wasDragging && activeDrawingRef.current && activeDrawingRef.current.type === 'rect') {
         const rectStroke = activeDrawingRef.current;

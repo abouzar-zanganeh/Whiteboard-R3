@@ -1,8 +1,13 @@
 import React, { useCallback } from 'react';
 import { Stroke, TextStroke, ToolType } from '../types';
 import { getEffectiveTextColor, getEffectiveCharColor } from '../utils/textColor';
+import { getLocalBounds, SELECTION_PAD } from '../utils/geometry';
 
 export interface UseCharColorEngineOptions {
+  textBgRef?: React.RefObject<HTMLDivElement | null>;
+  canvasRef?: React.RefObject<HTMLCanvasElement | null>;
+  scaleRef?: React.MutableRefObject<number>;
+  worldToScreen?: (wx: number, wy: number) => { x: number; y: number };
   textInputRef: React.RefObject<HTMLTextAreaElement | null>;
   textBackdropRef: React.RefObject<HTMLDivElement | null>;
   charColorsRef: React.MutableRefObject<string[] | undefined>;
@@ -27,6 +32,10 @@ export function escapeHtml(str: string): string {
 }
 
 export function useCharColorEngine({
+  textBgRef,
+  canvasRef,
+  scaleRef,
+  worldToScreen,
   textInputRef,
   textBackdropRef,
   charColorsRef,
@@ -95,10 +104,13 @@ export function useCharColorEngine({
 
     const ta = textInputRef.current;
     const backdrop = textBackdropRef.current;
+    const bgLayer = textBgRef?.current;
     if (!ta || !backdrop) return;
 
     if (ta.style.display === 'none') {
       backdrop.style.display = 'none';
+      if (bgLayer) bgLayer.style.display = 'none';
+      ta.style.borderColor = '';
       return;
     }
 
@@ -124,6 +136,58 @@ export function useCharColorEngine({
 
     const editingBgColor = editingStroke ? editingStroke.backgroundColor : textPosRef.current?.backgroundColor;
     const effectiveBgColor = !isMindMapEditing ? editingBgColor : undefined;
+
+    backdrop.style.backgroundColor = '';
+    backdrop.style.borderRadius = '';
+    ta.style.borderColor = effectiveBgColor ? 'transparent' : '';
+
+    if (bgLayer) {
+      const pos = textPosRef.current;
+      const scale = scaleRef?.current;
+      if (effectiveBgColor && pos && scale && worldToScreen) {
+        const ctx = canvasRef?.current ? canvasRef.current.getContext('2d') : null;
+        const syntheticStroke: TextStroke = {
+          type: 'text',
+          text,
+          x: pos.x,
+          y: pos.y,
+          dir: pos.dir === 'rtl' ? 'rtl' : 'ltr',
+          fontSize: pos._fontSize,
+          size: 1,
+          color: '',
+        };
+        const b = getLocalBounds(syntheticStroke, ctx);
+        if (b) {
+          const padLeft = b.x - SELECTION_PAD;
+          const padTop = b.y - SELECTION_PAD;
+          const padW = b.w + SELECTION_PAD * 2;
+          const padH = b.h + SELECTION_PAD * 2;
+          const screenTopLeft = worldToScreen(padLeft, padTop);
+
+          bgLayer.style.display = 'block';
+          bgLayer.style.backgroundColor = effectiveBgColor;
+          bgLayer.style.left = `${screenTopLeft.x}px`;
+          bgLayer.style.top = `${screenTopLeft.y}px`;
+          bgLayer.style.width = `${padW * scale}px`;
+          bgLayer.style.height = `${padH * scale}px`;
+
+          const rot = pos.rotation || 0;
+          if (rot) {
+            const originX = (pos.x - padLeft) * scale;
+            const originY = (pos.y - padTop) * scale;
+            bgLayer.style.transformOrigin = `${originX}px ${originY}px`;
+            bgLayer.style.transform = `rotate(${rot}rad)`;
+          } else {
+            bgLayer.style.transformOrigin = '';
+            bgLayer.style.transform = '';
+          }
+        } else {
+          bgLayer.style.display = 'none';
+        }
+      } else {
+        bgLayer.style.display = 'none';
+      }
+    }
 
     const subject = editingStroke || {
       isMindMap: isMindMapEditing,
@@ -157,19 +221,7 @@ export function useCharColorEngine({
 
     const flushRun = () => {
       if (runText) {
-        if (effectiveBgColor) {
-          const segments = runText.split('\n');
-          const bgStyle = `background-color: ${escapeHtml(effectiveBgColor)};`;
-          html += segments
-            .map(seg =>
-              seg
-                ? `<span style="color: ${escapeHtml(runColor)}; ${bgStyle}">${escapeHtml(seg)}</span>`
-                : ''
-            )
-            .join('\n');
-        } else {
-          html += `<span style="color: ${escapeHtml(runColor)}">${escapeHtml(runText)}</span>`;
-        }
+        html += `<span style="color: ${escapeHtml(runColor)}">${escapeHtml(runText)}</span>`;
         runText = '';
       }
     };
@@ -206,16 +258,20 @@ export function useCharColorEngine({
   }, [
     activeColorRef,
     activeTool,
+    canvasRef,
     charColorsRef,
     checkCaretAutoPan,
     defaultMindMapTheme,
     resolvedDarkRef,
+    scaleRef,
     strokesRef,
     swatches,
     textBackdropRef,
+    textBgRef,
     textCurrentColorRef,
     textInputRef,
     textPosRef,
+    worldToScreen,
   ]);
 
   return {

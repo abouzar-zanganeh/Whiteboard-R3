@@ -276,19 +276,18 @@ export function renderShape(
     const charColors = s.charColors || [];
     const lines = s.text.split('\n');
 
-    // Optional per-line highlighter background fill (no extra padding, borders, or rounded corners)
+    // Full bounding-box background fill matching the selection borderlines (getLocalBounds + SELECTION_PAD)
     if (s.backgroundColor && !s.isMindMap) {
-      const bgTopOffset = fontSize * 0.93;
-      const bgHeight = fontSize * 1.23;
-      ctx.fillStyle = s.backgroundColor;
-      lines.forEach((line, i) => {
-        if (!line) return;
-        const lineW = ctx.measureText(line).width;
-        if (lineW <= 0) return;
-        const lineY = s.y + i * lineH;
-        const bgX = s.dir === 'rtl' ? s.x - lineW : s.x;
-        ctx.fillRect(bgX, lineY - bgTopOffset, lineW, bgHeight);
-      });
+      const b = getLocalBounds(s, ctx);
+      if (b) {
+        ctx.fillStyle = s.backgroundColor;
+        ctx.fillRect(
+          b.x - SELECTION_PAD,
+          b.y - SELECTION_PAD,
+          b.w + SELECTION_PAD * 2,
+          b.h + SELECTION_PAD * 2
+        );
+      }
     }
 
     if (!charColors.length) {
