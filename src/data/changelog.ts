@@ -13,11 +13,27 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.7.0';
-export const CURRENT_BUILD = 343;
-export const CURRENT_BUILD_NUMBER = 343;
+export const CURRENT_VERSION = '4.8.0';
+export const CURRENT_BUILD = 344;
+export const CURRENT_BUILD_NUMBER = 344;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.8.0',
+    build: 344,
+    date: '2026-12-21',
+    title: 'Per-Tab Canvas Elements Visibility Toggle',
+    type: 'minor',
+    highlights: [
+      'Added a customizable Shift+E shortcut to hide and unhide all canvas elements per tab with safe interaction blocking and toast prompts.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added customizable toggleElements shortcut (default Shift+E) to the shortcut registry, keyboard listener, and Shortcuts modal.' },
+      { type: 'feature', description: 'Added per-tab elementsHiddenByTab state in App.tsx with automatic cleanup when tabs close.' },
+      { type: 'feature', description: 'Gated canvas element rendering (strokes, shapes, text, mind maps, tables, images, and selection overlays) behind elementsVisibleRef in useCanvasRenderer.ts while keeping PDF/video layers and zoom marquee visible.' },
+      { type: 'feature', description: 'Blocked drawing, selection, pasting, image drops, deletion, history actions, and keyboard edits while elements are hidden, displaying a toast telling the user to unhide first with the configured shortcut.' }
+    ]
+  },
   {
     version: '4.7.0',
     build: 338,
