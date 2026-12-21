@@ -63,7 +63,7 @@ export default function ShortcutsModal({
 
   // Sub-categorized customizable tool keybinds
   const toolCategories = useMemo(() => {
-    const drawingKeys = ['pen', 'eraser', 'eyedropper', 'resetColors'];
+    const drawingKeys = ['pen', 'highlighter', 'eraser', 'eyedropper', 'resetColors'];
     const shapeKeys = ['line', 'arrow', 'rect', 'circle', 'text'];
     const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'toggleElements', 'bookmarks', 'clear'];
 

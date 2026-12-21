@@ -86,6 +86,7 @@ export function isRotatableStroke(s: Stroke | null | undefined): boolean {
   if (s.type === 'text' && (s as TextStroke).isMindMap) return false;
   return (
     s.type === 'pen' ||
+    s.type === 'highlighter' ||
     s.type === 'line' ||
     s.type === 'rect' ||
     s.type === 'circle' ||
@@ -116,7 +117,7 @@ export function getBoundsCenter(b: Bounds): Point {
  * used as the canonical anchor frame during resizing so opposite edges stay fixed.
  */
 export function getTightLocalBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): Bounds | null {
-  if (s.type === 'pen') {
+  if (s.type === 'pen' || s.type === 'highlighter') {
     if (!s.points || !s.points.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     s.points.forEach(([x, y]) => {
@@ -204,6 +205,19 @@ export function getLocalBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | nul
       y1 = Math.max(y1, y);
     });
     return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
+  }
+  if (s.type === 'highlighter') {
+    if (!s.points || !s.points.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    s.points.forEach(([x, y]) => {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    });
+    const padX = 4;
+    const padY = Math.max((s.size || 24) * 0.5, 4);
+    return { x: x0 - padX, y: y0 - padY, w: x1 - x0 + padX * 2, h: y1 - y0 + padY * 2 };
   }
   if (s.type === 'line' || s.type === 'arrow') {
     const x0 = Math.min(s.x1, s.x2), y0 = Math.min(s.y1, s.y2);
@@ -302,7 +316,7 @@ export function getBounds(s: Stroke, ctx2d?: CanvasRenderingContext2D | null): B
 }
 
 export function moveShape(s: Stroke, dx: number, dy: number): void {
-  if (s.type === 'pen') {
+  if (s.type === 'pen' || s.type === 'highlighter') {
     s.points = s.points.map(([x, y]) => [x + dx, y + dy]);
   } else if (s.type === 'line' || s.type === 'arrow') {
     s.x1 += dx;
@@ -333,7 +347,7 @@ export function scaleShape(s: Stroke, orig: Stroke, ob: Bounds, nb: Bounds, ctx2
   const tx = (x: number) => nb.x + (x - ob.x) * sx;
   const ty = (y: number) => nb.y + (y - ob.y) * sy;
 
-  if (s.type === 'pen' && orig.type === 'pen') {
+  if ((s.type === 'pen' || s.type === 'highlighter') && (orig.type === 'pen' || orig.type === 'highlighter')) {
     s.points = orig.points.map(([x, y]) => [tx(x), ty(y)]);
   } else if ((s.type === 'line' || s.type === 'arrow') && (orig.type === 'line' || orig.type === 'arrow')) {
     s.x1 = tx(orig.x1);
@@ -567,6 +581,7 @@ export function autoGroupStroke(
   // Only auto-group annotation strokes (pen, line, arrow, rect, circle)
   const isAnnotation =
     newStroke.type === 'pen' ||
+    newStroke.type === 'highlighter' ||
     newStroke.type === 'line' ||
     newStroke.type === 'arrow' ||
     newStroke.type === 'rect' ||
@@ -601,6 +616,7 @@ export function autoGroupStroke(
     if (boundsOverlap(bNewPadded, bS)) {
       if (
         s.type === 'pen' ||
+        s.type === 'highlighter' ||
         s.type === 'line' ||
         s.type === 'arrow' ||
         s.type === 'rect' ||

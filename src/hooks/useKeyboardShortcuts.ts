@@ -9,6 +9,7 @@ import {
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
   pen: 'a',
+  highlighter: 'x',
   line: 'l',
   rect: 'c',
   circle: 'o',
@@ -42,6 +43,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
         const migrated: Shortcuts = {
           ...DEFAULT_SHORTCUTS,
           ...parsed,
+          highlighter: parsed.highlighter !== undefined ? parsed.highlighter : (DEFAULT_SHORTCUTS.highlighter || 'x'),
           redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
           fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
           toggleElements: parsed.toggleElements !== undefined ? parsed.toggleElements : (DEFAULT_SHORTCUTS.toggleElements || 'Shift+E'),
@@ -61,6 +63,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
       return {
         ...DEFAULT_SHORTCUTS,
         ...parsed,
+        highlighter: parsed.highlighter !== undefined ? parsed.highlighter : (DEFAULT_SHORTCUTS.highlighter || 'x'),
         redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
         fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
         toggleElements: parsed.toggleElements !== undefined ? parsed.toggleElements : (DEFAULT_SHORTCUTS.toggleElements || 'Shift+E'),
@@ -77,6 +80,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
 
 export const scActions: { key: keyof Shortcuts; label: string }[] = [
   { key: 'pen', label: 'Pen / Pencil' },
+  { key: 'highlighter', label: 'Highlighter' },
   { key: 'line', label: 'Line' },
   { key: 'rect', label: 'Rectangle' },
   { key: 'circle', label: 'Circle' },

@@ -1,9 +1,10 @@
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, BlendMode, LineCapStyle } from 'pdf-lib';
 import { Stroke, TableStroke } from '../types';
 import { loadPdfDocument, serializeAnnotationsForPdf } from './pdfStorage';
 import { PDF_X_OFFSET, computePageLayouts } from './pdfCoordinates';
 import { getTableLayout } from './geometry';
 import { adaptStrokeForExport, isWhiteOrLightColor } from './exporter';
+import { HIGHLIGHTER_OPACITY } from './highlighter';
 
 /**
  * Robust color parser supporting hex (3, 6, 8 chars), rgb(...), rgba(...)
@@ -47,7 +48,7 @@ export function parseColorToRgb(colorStr?: string): { r: number; g: number; b: n
 function strokeIntersectsPage(stroke: Stroke, pageLeft: number, pageTop: number, pageRight: number, pageBottom: number): boolean {
   let minX = 0, minY = 0, maxX = 0, maxY = 0;
   
-  if (stroke.type === 'pen') {
+  if (stroke.type === 'pen' || stroke.type === 'highlighter') {
     if (!stroke.points || stroke.points.length === 0) return false;
     minX = stroke.points[0][0];
     maxX = stroke.points[0][0];
@@ -152,24 +153,38 @@ export async function exportAnnotatedPdf(pdfDocId: string, strokes: Stroke[], fl
       const strokeColorRgb = rgb(strokeColor.r, strokeColor.g, strokeColor.b);
       const strokeSize = Math.max(0.5, stroke.size || 2);
 
-      // --- 1. Draw Freehand Pen Strokes ---
-      if (stroke.type === 'pen') {
+      // --- 1. Draw Freehand Pen & Highlighter Strokes ---
+      if (stroke.type === 'pen' || stroke.type === 'highlighter') {
+        const isHighlighter = stroke.type === 'highlighter';
         if (!stroke.points || stroke.points.length === 0) continue;
         const pts = stroke.points;
         const [p0x, p0y] = pts[0];
         const startX = p0x - pageWorldLeft;
         const startY = p0y - pageWorldTop;
+        const effectiveOpacity = isHighlighter ? (stroke.opacity ?? HIGHLIGHTER_OPACITY) : strokeColor.a;
 
         // Handle single-point dot taps
         if (pts.length === 1) {
-          page.drawEllipse({
-            x: startX,
-            y: height - startY,
-            xScale: Math.max(strokeSize / 2, 0.75),
-            yScale: Math.max(strokeSize / 2, 0.75),
-            color: strokeColorRgb,
-            opacity: strokeColor.a,
-          });
+          if (isHighlighter) {
+            page.drawRectangle({
+              x: startX - 1.5,
+              y: height - startY - strokeSize / 2,
+              width: 3,
+              height: strokeSize,
+              color: strokeColorRgb,
+              opacity: effectiveOpacity,
+              blendMode: BlendMode.Multiply,
+            });
+          } else {
+            page.drawEllipse({
+              x: startX,
+              y: height - startY,
+              xScale: Math.max(strokeSize / 2, 0.75),
+              yScale: Math.max(strokeSize / 2, 0.75),
+              color: strokeColorRgb,
+              opacity: effectiveOpacity,
+            });
+          }
           continue;
         }
 
@@ -183,48 +198,68 @@ export async function exportAnnotatedPdf(pdfDocId: string, strokes: Stroke[], fl
         }
 
         if (isSingleDot) {
-          page.drawEllipse({
-            x: startX,
-            y: height - startY,
-            xScale: Math.max(strokeSize / 2, 0.75),
-            yScale: Math.max(strokeSize / 2, 0.75),
-            color: strokeColorRgb,
-            opacity: strokeColor.a,
-          });
+          if (isHighlighter) {
+            page.drawRectangle({
+              x: startX - 1.5,
+              y: height - startY - strokeSize / 2,
+              width: 3,
+              height: strokeSize,
+              color: strokeColorRgb,
+              opacity: effectiveOpacity,
+              blendMode: BlendMode.Multiply,
+            });
+          } else {
+            page.drawEllipse({
+              x: startX,
+              y: height - startY,
+              xScale: Math.max(strokeSize / 2, 0.75),
+              yScale: Math.max(strokeSize / 2, 0.75),
+              color: strokeColorRgb,
+              opacity: effectiveOpacity,
+            });
+          }
           continue;
         }
 
         // Construct standard SVG path with cubic Bézier curve approximation (C)
         // Kept in local page top-down coordinates; anchored at (x: 0, y: height) in drawSvgPath
         let path = `M ${startX.toFixed(2)} ${startY.toFixed(2)}`;
-        for (let j = 1; j < pts.length; j++) {
-          const pPrev = pts[j - 1];
-          const pCurr = pts[j];
-          const x0 = pPrev[0] - pageWorldLeft;
-          const y0 = pPrev[1] - pageWorldTop;
-          const x1 = (pPrev[0] + pCurr[0]) / 2 - pageWorldLeft;
-          const y1 = (pPrev[1] + pCurr[1]) / 2 - pageWorldTop;
-          const cx = pPrev[0] - pageWorldLeft;
-          const cy = pPrev[1] - pageWorldTop;
+        if (pts.length === 2) {
+          path += ` L ${(pts[1][0] - pageWorldLeft).toFixed(2)} ${(pts[1][1] - pageWorldTop).toFixed(2)}`;
+        } else {
+          for (let j = 1; j < pts.length; j++) {
+            const pPrev = pts[j - 1];
+            const pCurr = pts[j];
+            const x0 = pPrev[0] - pageWorldLeft;
+            const y0 = pPrev[1] - pageWorldTop;
+            const x1 = (pPrev[0] + pCurr[0]) / 2 - pageWorldLeft;
+            const y1 = (pPrev[1] + pCurr[1]) / 2 - pageWorldTop;
+            const cx = pPrev[0] - pageWorldLeft;
+            const cy = pPrev[1] - pageWorldTop;
 
-          // Convert quadratic control point to cubic Bézier control points
-          const cp1x = x0 + (2 / 3) * (cx - x0);
-          const cp1y = y0 + (2 / 3) * (cy - y0);
-          const cp2x = x1 + (2 / 3) * (cx - x1);
-          const cp2y = y1 + (2 / 3) * (cy - y1);
-          path += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)} ${cp2x.toFixed(2)} ${cp2y.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+            // Convert quadratic control point to cubic Bézier control points
+            const cp1x = x0 + (2 / 3) * (cx - x0);
+            const cp1y = y0 + (2 / 3) * (cy - y0);
+            const cp2x = x1 + (2 / 3) * (cx - x1);
+            const cp2y = y1 + (2 / 3) * (cy - y1);
+            path += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)} ${cp2x.toFixed(2)} ${cp2y.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+          }
+          const lastPt = pts[pts.length - 1];
+          path += ` L ${(lastPt[0] - pageWorldLeft).toFixed(2)} ${(lastPt[1] - pageWorldTop).toFixed(2)}`;
         }
-
-        // Draw last segment to final point
-        const lastPt = pts[pts.length - 1];
-        path += ` L ${(lastPt[0] - pageWorldLeft).toFixed(2)} ${(lastPt[1] - pageWorldTop).toFixed(2)}`;
 
         page.drawSvgPath(path, {
           x: 0,
           y: height,
           borderColor: strokeColorRgb,
           borderWidth: strokeSize,
-          borderOpacity: strokeColor.a,
+          borderOpacity: effectiveOpacity,
+          ...(isHighlighter
+            ? {
+                borderLineCap: LineCapStyle.Butt,
+                blendMode: BlendMode.Multiply,
+              }
+            : {}),
         });
       } 
 

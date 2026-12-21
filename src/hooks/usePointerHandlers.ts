@@ -13,6 +13,7 @@ import {
   autoGroupStroke,
 } from '../utils/geometry';
 import { getStoredSettings, normalizePenDotIdleTimeout } from '../utils/settings';
+import { DEFAULT_HIGHLIGHTER_COLOR, DEFAULT_HIGHLIGHTER_SIZE, HIGHLIGHTER_OPACITY } from '../utils/highlighter';
 import {
   layoutMindMapTree,
   isMindMapNodeHidden,
@@ -52,6 +53,8 @@ export interface UsePointerHandlersProps {
   activeTool: ToolType;
   strokeSize: number;
   activeColorRef: React.MutableRefObject<string>;
+  highlighterSize?: number;
+  highlighterColorRef?: React.MutableRefObject<string>;
   swatches: string[];
   settings: { preventOverlap?: boolean; [key: string]: any };
   spaceHeldRef: React.MutableRefObject<boolean>;
@@ -173,6 +176,8 @@ export function usePointerHandlers({
   activeTool,
   strokeSize,
   activeColorRef,
+  highlighterSize = DEFAULT_HIGHLIGHTER_SIZE,
+  highlighterColorRef,
   swatches,
   settings,
   spaceHeldRef,
@@ -789,6 +794,17 @@ export function usePointerHandlers({
         size: strokeSize,
         points: [[wp.x, wp.y]],
       };
+    } else if (activeTool === 'highlighter') {
+      if (e.shiftKey) {
+        e.preventDefault();
+      }
+      activeDrawingRef.current = {
+        type: 'highlighter',
+        color: highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR,
+        size: highlighterSize,
+        opacity: HIGHLIGHTER_OPACITY,
+        points: [[wp.x, wp.y]],
+      };
     }
     canvas.setPointerCapture(e.pointerId);
   };
@@ -1084,6 +1100,17 @@ export function usePointerHandlers({
           activeDrawingRef.current.color = activeColorRef.current;
         }
         activeDrawingRef.current.points.push([wp.x, wp.y]);
+        redraw();
+      } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter') {
+        if (e.shiftKey) {
+          // Shift constrains highlighting to a razor-straight horizontal line anchored at startY
+          activeDrawingRef.current.points = [
+            [startXRef.current, startYRef.current],
+            [wp.x, startYRef.current],
+          ];
+        } else {
+          activeDrawingRef.current.points.push([wp.x, wp.y]);
+        }
         redraw();
       } else {
         updateShapePreview(wp.x, wp.y, e);
@@ -1401,6 +1428,26 @@ export function usePointerHandlers({
           return;
         }
 
+        const before = JSON.parse(JSON.stringify(strokesRef.current));
+        strokesRef.current.push(activeDrawingRef.current);
+        const newIdx = strokesRef.current.length - 1;
+
+        let isGrouped = false;
+        if (storedSettings.autoLockAnnotations !== false) {
+          const ctx = canvas.getContext('2d');
+          isGrouped = autoGroupStroke(strokesRef.current, newIdx, ctx);
+        }
+
+        if (isGrouped) {
+          undoStackRef.current.push({ type: 'clear', strokes: before });
+        } else {
+          undoStackRef.current.push({ type: 'add', idx: newIdx });
+        }
+        redoStackRef.current.length = 0;
+        activeDrawingRef.current = null;
+        persistStrokes();
+      } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter' && !middleButtonLineRef.current) {
+        const storedSettings = getStoredSettings();
         const before = JSON.parse(JSON.stringify(strokesRef.current));
         strokesRef.current.push(activeDrawingRef.current);
         const newIdx = strokesRef.current.length - 1;

@@ -9,6 +9,7 @@ import {
 } from './geometry';
 import { renderMindMapNodeBox } from './mindmap';
 import { getEffectiveTextColor, getEffectiveCharColor, getEffectiveStrokeColor } from './textColor';
+import { HIGHLIGHTER_OPACITY } from './highlighter';
 
 export const imageCache = new Map<string, HTMLImageElement>();
 
@@ -217,6 +218,49 @@ export function renderShape(
       const mx = (s.points[i - 1][0] + s.points[i][0]) / 2;
       const my = (s.points[i - 1][1] + s.points[i][1]) / 2;
       ctx.quadraticCurveTo(s.points[i - 1][0], s.points[i - 1][1], mx, my);
+    }
+    ctx.stroke();
+  } else if (s.type === 'highlighter') {
+    if (!s.points || s.points.length === 0) {
+      ctx.restore();
+      return;
+    }
+    const [p0x, p0y] = s.points[0];
+    let isSingleDot = true;
+    for (let i = 1; i < s.points.length; i++) {
+      if (Math.hypot(s.points[i][0] - p0x, s.points[i][1] - p0y) > 0.1) {
+        isSingleDot = false;
+        break;
+      }
+    }
+
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineWidth = s.size;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha *= s.opacity ?? HIGHLIGHTER_OPACITY;
+    ctx.globalCompositeOperation = isDark ? 'source-over' : 'multiply';
+
+    if (isSingleDot) {
+      const nibWidth = 3;
+      ctx.fillRect(p0x - nibWidth / 2, p0y - s.size / 2, nibWidth, s.size);
+      ctx.restore();
+      return;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(p0x, p0y);
+    if (s.points.length === 2) {
+      ctx.lineTo(s.points[1][0], s.points[1][1]);
+    } else {
+      for (let i = 1; i < s.points.length; i++) {
+        const mx = (s.points[i - 1][0] + s.points[i][0]) / 2;
+        const my = (s.points[i - 1][1] + s.points[i][1]) / 2;
+        ctx.quadraticCurveTo(s.points[i - 1][0], s.points[i - 1][1], mx, my);
+      }
+      const last = s.points[s.points.length - 1];
+      ctx.lineTo(last[0], last[1]);
     }
     ctx.stroke();
   } else if (s.type === 'line') {

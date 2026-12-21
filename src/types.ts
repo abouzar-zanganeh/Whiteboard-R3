@@ -1,4 +1,4 @@
-export type ToolType = 'pen' | 'line' | 'rect' | 'circle' | 'arrow' | 'text' | 'eraser' | 'select' | 'pan' | 'mindmap' | 'table' | 'zoom';
+export type ToolType = 'pen' | 'highlighter' | 'line' | 'rect' | 'circle' | 'arrow' | 'text' | 'eraser' | 'select' | 'pan' | 'mindmap' | 'table' | 'zoom';
 
 export interface BaseStroke {
   color: string;
@@ -14,6 +14,12 @@ export interface BaseStroke {
 export interface PenStroke extends BaseStroke {
   type: 'pen';
   points: [number, number][];
+}
+
+export interface HighlighterStroke extends BaseStroke {
+  type: 'highlighter';
+  points: [number, number][];
+  opacity?: number;
 }
 
 export interface EraserStroke extends BaseStroke {
@@ -103,6 +109,7 @@ export interface ImageStroke extends BaseStroke {
 
 export type Stroke =
   | PenStroke
+  | HighlighterStroke
   | EraserStroke
   | LineStroke
   | ArrowStroke
@@ -144,6 +151,7 @@ export interface MindMapAnimNode {
 
 export interface Shortcuts {
   pen: string;
+  highlighter?: string;
   line: string;
   rect: string;
   circle: string;
@@ -165,6 +173,7 @@ export interface Shortcuts {
 
 export const COLOR_CAPABLE_TOOLS: ToolType[] = [
   'pen',
+  'highlighter',
   'line',
   'rect',
   'circle',

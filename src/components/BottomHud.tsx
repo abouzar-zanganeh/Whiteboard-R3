@@ -13,6 +13,10 @@ export interface BottomHudProps {
   activeTool?: ToolType;
   isEditingText?: boolean;
   strokeSize: number;
+  strokeMin?: number;
+  strokeMax?: number;
+  strokeStep?: number;
+  strokeTitle?: string;
   onChangeStrokeSize: (newSize: number) => void;
   fontSize: number;
   onChangeFontSize: (newSize: number) => void;
@@ -37,6 +41,10 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   activeTool,
   isEditingText,
   strokeSize,
+  strokeMin = 1,
+  strokeMax = 24,
+  strokeStep = 1,
+  strokeTitle = 'Stroke Size',
   onChangeStrokeSize,
   fontSize,
   onChangeFontSize,
@@ -227,12 +235,13 @@ export const BottomHud: React.FC<BottomHudProps> = ({
         <div className="flex items-center gap-2 px-1 shrink-0">
           <input
             type="range"
-            min="1"
-            max="24"
+            min={strokeMin}
+            max={strokeMax}
+            step={strokeStep}
             value={strokeSize}
-            onChange={e => onChangeStrokeSize(parseInt(e.target.value))}
+            onChange={e => onChangeStrokeSize(parseInt(e.target.value, 10))}
             className="w-16 h-[4px] accent-orange-500 bg-gray-200/80 dark:bg-white/10 rounded-lg cursor-pointer outline-none"
-            title="Stroke Size"
+            title={strokeTitle}
           />
         </div>
       )}

@@ -17,6 +17,10 @@ export interface StrokeSizePreviewState {
 export interface UseShiftWheelStrokeSizeOptions {
   strokeSize: number;
   setStrokeSize: (size: number) => void;
+  minSize?: number;
+  maxSize?: number;
+  stepSize?: number;
+  suppressDotPreview?: boolean;
   strokesRef: React.RefObject<Stroke[]>;
   selectedIndicesRef: React.RefObject<number[]>;
   undoStackRef: React.RefObject<UndoRedoCommand[]>;
@@ -31,6 +35,10 @@ export interface UseShiftWheelStrokeSizeOptions {
 export function useShiftWheelStrokeSize({
   strokeSize,
   setStrokeSize,
+  minSize = MIN_STROKE_SIZE,
+  maxSize = MAX_STROKE_SIZE,
+  stepSize = 1,
+  suppressDotPreview = false,
   strokesRef,
   selectedIndicesRef,
   undoStackRef,
@@ -154,14 +162,14 @@ export function useShiftWheelStrokeSize({
       // Accumulate small trackpad deltas while stepping immediately on discrete mouse wheel notches
       if (Math.abs(dominantDelta) >= TRACKPAD_DELTA_THRESHOLD) {
         deltaAccumRef.current = 0;
-        const step = dominantDelta < 0 ? 1 : -1;
-        nextSize = Math.max(MIN_STROKE_SIZE, Math.min(MAX_STROKE_SIZE, strokeSizeRef.current + step));
+        const step = dominantDelta < 0 ? stepSize : -stepSize;
+        nextSize = Math.max(minSize, Math.min(maxSize, strokeSizeRef.current + step));
       } else {
         deltaAccumRef.current += dominantDelta;
         if (Math.abs(deltaAccumRef.current) >= TRACKPAD_DELTA_THRESHOLD) {
-          const step = deltaAccumRef.current < 0 ? 1 : -1;
+          const step = deltaAccumRef.current < 0 ? stepSize : -stepSize;
           deltaAccumRef.current = 0;
-          nextSize = Math.max(MIN_STROKE_SIZE, Math.min(MAX_STROKE_SIZE, strokeSizeRef.current + step));
+          nextSize = Math.max(minSize, Math.min(maxSize, strokeSizeRef.current + step));
         }
       }
 
@@ -190,14 +198,19 @@ export function useShiftWheelStrokeSize({
         }
       }
 
-      previewVisibleRef.current = true;
-      setPreview({
-        visible: true,
-        x: sp.x,
-        y: sp.y,
-        size: nextSize,
-        scale: scaleRef.current,
-      });
+      if (suppressDotPreview) {
+        previewVisibleRef.current = false;
+        setPreview(prev => (prev.visible ? { ...prev, visible: false } : prev));
+      } else {
+        previewVisibleRef.current = true;
+        setPreview({
+          visible: true,
+          x: sp.x,
+          y: sp.y,
+          size: nextSize,
+          scale: scaleRef.current,
+        });
+      }
 
       return true;
     },
@@ -205,6 +218,10 @@ export function useShiftWheelStrokeSize({
       isAnyModalOpenRef,
       getScreenPos,
       setStrokeSize,
+      minSize,
+      maxSize,
+      stepSize,
+      suppressDotPreview,
       selectedIndicesRef,
       strokesRef,
       redraw,

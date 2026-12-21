@@ -26,8 +26,9 @@ export interface LeftToolbarProps {
   setShapeMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   shapeMenuRef: React.RefObject<HTMLDivElement | null>;
   isFilledTextArmed: boolean;
-  lastSelectedTextSubTool: 'plain' | 'filled';
+  lastSelectedTextSubTool: 'plain' | 'filled' | 'highlighter';
   textBgColor: string;
+  highlighterColor: string;
   textMenuOpen: boolean;
   setTextMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   textMenuRef: React.RefObject<HTMLDivElement | null>;
@@ -35,6 +36,23 @@ export interface LeftToolbarProps {
   onSelectFilledTextTool: (mode?: 'one-shot' | 'persistent') => void;
   toolbarStyle?: ToolbarStyle;
 }
+
+const MarkerNibIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M5 19l4-1 9.5-9.5a2 2 0 0 0 0-2.83l-.17-.17a2 2 0 0 0-2.83 0L6 15l-1 4Z" />
+    <path d="M4 20l4 0" />
+    <path d="M13 8l3 3" />
+  </svg>
+);
 
 export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   uiVisible,
@@ -47,6 +65,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   isFilledTextArmed,
   lastSelectedTextSubTool,
   textBgColor,
+  highlighterColor,
   textMenuOpen,
   setTextMenuOpen,
   textMenuRef,
@@ -54,6 +73,13 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
   onSelectFilledTextTool,
   toolbarStyle = 'docked',
 }) => {
+  const isTextGroupActive = activeTool === 'text' || activeTool === 'highlighter';
+  const showHighlighterOnParent =
+    activeTool === 'highlighter' || (activeTool !== 'text' && lastSelectedTextSubTool === 'highlighter');
+  const showFilledTextOnParent =
+    (activeTool === 'text' && isFilledTextArmed) ||
+    (!isTextGroupActive && lastSelectedTextSubTool === 'filled');
+  const highlighterKey = (shortcuts.highlighter || 'x').toUpperCase();
   const isDocked = toolbarStyle === 'docked';
 
   return (
@@ -241,14 +267,16 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
         )}
       </div>
 
-      {/* Consolidated Text Multi-Tool (Plain Text & Highlighted / Filled-Background Text) */}
+      {/* Consolidated Text Multi-Tool (Plain Text, Highlighted Text & Freehand Highlighter) */}
       <div className="relative" ref={textMenuRef}>
         <button
           onClick={() => {
-            if (activeTool === 'text') {
+            if (isTextGroupActive) {
               setTextMenuOpen(prev => !prev);
             } else if (lastSelectedTextSubTool === 'filled') {
               onSelectFilledTextTool('persistent');
+            } else if (lastSelectedTextSubTool === 'highlighter') {
+              onSelectTool('highlighter');
             } else {
               onSelectTool('text');
             }
@@ -258,24 +286,34 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
             setTextMenuOpen(prev => !prev);
           }}
           className={`relative flex items-center justify-center w-11 h-11 sm:w-10 sm:h-10 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 rounded-xl transition-all ${
-            activeTool === 'text'
+            isTextGroupActive
               ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
               : 'text-gray-600 dark:text-[#9A9A9A] hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-[#E8E8E6]'
           }`}
           title={
-            (activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled')
+            showHighlighterOnParent
+              ? `Highlighter (${highlighterKey}) — Click arrow or right-click to switch text tool`
+              : showFilledTextOnParent
               ? `Highlighted Text (T, or Shift+${(shortcuts.text || 'd').toUpperCase()} one-shot) — Click arrow or right-click to switch text tool`
-              : `Text Tool (${(shortcuts.text || 'd').toUpperCase()}) — Click arrow or right-click for Highlighted Text (T / Shift+${(shortcuts.text || 'd').toUpperCase()})`
+              : `Text Tool (${(shortcuts.text || 'd').toUpperCase()}) — Click arrow or right-click for Highlighted Text (T) or Highlighter (${highlighterKey})`
           }
         >
-          {(activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled') ? (
+          {showHighlighterOnParent ? (
+            <MarkerNibIcon className="w-4 h-4" />
+          ) : showFilledTextOnParent ? (
             <Highlighter className="w-4 h-4" />
           ) : (
             <Type className="w-4 h-4" />
           )}
 
-          {/* Small color dot indicating current default text background fill when filled text is active or remembered */}
-          {((activeTool === 'text' && isFilledTextArmed) || (activeTool !== 'text' && lastSelectedTextSubTool === 'filled')) && (
+          {/* Small color dot indicating current highlighter or text background fill color */}
+          {showHighlighterOnParent && (
+            <span
+              className="w-2 h-2 rounded-full border border-black/30 absolute top-1 right-1 shadow-xs"
+              style={{ backgroundColor: highlighterColor }}
+            />
+          )}
+          {!showHighlighterOnParent && showFilledTextOnParent && (
             <span
               className="w-2 h-2 rounded-full border border-black/30 absolute top-1 right-1 shadow-xs"
               style={{ backgroundColor: textBgColor }}
@@ -357,6 +395,33 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
               </div>
               <span className={`text-[10px] font-mono opacity-60 ml-2 shrink-0 ${activeTool === 'text' && isFilledTextArmed ? 'text-white' : 'text-gray-400'}`}>
                 T
+              </span>
+            </button>
+
+            {/* Freehand Highlighter Sub-Tool */}
+            <button
+              onClick={() => {
+                onSelectTool('highlighter');
+                setTextMenuOpen(false);
+              }}
+              className={`flex items-center justify-between w-full px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
+                activeTool === 'highlighter'
+                  ? 'bg-orange-500 text-white font-semibold'
+                  : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+              }`}
+              title={`Shortcut: ${highlighterKey} — Hold Shift while dragging for straight horizontal highlight, Shift+Scroll to resize height`}
+            >
+              <div className="flex items-center gap-2">
+                <MarkerNibIcon className="w-4 h-4" />
+                <span>Highlighter</span>
+                <span
+                  className="w-2.5 h-2.5 rounded-sm border border-black/25 dark:border-white/30 shrink-0"
+                  style={{ backgroundColor: highlighterColor }}
+                  title={`Current highlighter color: ${highlighterColor}`}
+                />
+              </div>
+              <span className={`text-[10px] font-mono opacity-60 ml-2 shrink-0 ${activeTool === 'highlighter' ? 'text-white' : 'text-gray-400'}`}>
+                {highlighterKey}
               </span>
             </button>
           </div>

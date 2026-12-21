@@ -13,11 +13,29 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.8.0';
-export const CURRENT_BUILD = 344;
-export const CURRENT_BUILD_NUMBER = 344;
+export const CURRENT_VERSION = '4.9.0';
+export const CURRENT_BUILD = 346;
+export const CURRENT_BUILD_NUMBER = 346;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.9.0',
+    build: 346,
+    date: '2026-12-21',
+    title: 'Freehand Highlighter Tool & Dynamic Vertical Bar Cursor',
+    type: 'minor',
+    highlights: [
+      'Added a freehand Highlighter tool inside the Text sub-menu (shortcut X) with a serifless vertical bar cursor, independent persistent color/height, Shift horizontal lock, Shift + Scroll resizing, and R color reset.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added canonical HighlighterStroke type, constants, and localStorage persistence (#F59E0B default color, 24px default height, 6–80px range).' },
+      { type: 'feature', description: 'Added single-pass translucent rendering with flat butt line caps, multiply blend mode in light mode/PDF export, and source-over alpha in dark mode, plus full bounds, hit-testing, move, resize, rotate, and auto-group support.' },
+      { type: 'feature', description: 'Added HighlighterCursorOverlay displaying a zoom-scaled serifless vertical bar matching the active highlighter height and color.' },
+      { type: 'feature', description: 'Added Highlighter (X) under the existing Text tool menu with a distinct marker-nib icon and remembered sub-tool state with no extra top-level toolbar slot.' },
+      { type: 'feature', description: 'Integrated independent highlighter color selection with swatches, swatch editing, the Q eyedropper, and R color reset, and reused Shift + Scroll resizing with Undo/Redo support.' },
+      { type: 'feature', description: 'Added Shift-drag constraint for straight horizontal highlight strokes.' }
+    ]
+  },
   {
     version: '4.8.0',
     build: 344,
