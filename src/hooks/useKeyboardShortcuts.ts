@@ -24,6 +24,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   clear: 'Delete',
   zoom: 'z',
   fullscreen: 'Shift+F',
+  toggleElements: 'Shift+E',
   bookmarks: 'b',
 };
 
@@ -43,6 +44,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
           ...parsed,
           redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
           fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
+          toggleElements: parsed.toggleElements !== undefined ? parsed.toggleElements : (DEFAULT_SHORTCUTS.toggleElements || 'Shift+E'),
           eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
           bookmarks: parsed.bookmarks !== undefined ? parsed.bookmarks : (DEFAULT_SHORTCUTS.bookmarks || 'b'),
         };
@@ -61,6 +63,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
         ...parsed,
         redo: parsed.redo !== undefined ? parsed.redo : (DEFAULT_SHORTCUTS.redo || 'f'),
         fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
+        toggleElements: parsed.toggleElements !== undefined ? parsed.toggleElements : (DEFAULT_SHORTCUTS.toggleElements || 'Shift+E'),
         eyedropper: parsed.eyedropper || DEFAULT_SHORTCUTS.eyedropper || 'q',
         bookmarks: parsed.bookmarks !== undefined ? parsed.bookmarks : (DEFAULT_SHORTCUTS.bookmarks || 'b'),
       };
@@ -88,6 +91,7 @@ export const scActions: { key: keyof Shortcuts; label: string }[] = [
   { key: 'undo', label: 'Undo' },
   { key: 'redo', label: 'Redo' },
   { key: 'fullscreen', label: 'Toggle Clean UI / Full-screen' },
+  { key: 'toggleElements', label: 'Hide / Unhide Canvas Elements' },
   { key: 'bookmarks', label: 'Bookmarks (PDF / Video)' },
   { key: 'clear', label: 'Clear' },
 ];
@@ -277,6 +281,8 @@ export interface UseKeyboardShortcutsOptions {
   onSelectSwatchIndex?: (index: number) => void;
   onResetColors?: () => void;
   onOpenBookmarks?: () => void;
+  elementsVisibleRef?: React.RefObject<boolean>;
+  onToggleElementsVisible?: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -351,6 +357,8 @@ export function useKeyboardShortcuts({
   onSelectSwatchIndex,
   onResetColors,
   onOpenBookmarks,
+  elementsVisibleRef,
+  onToggleElementsVisible,
 }: UseKeyboardShortcutsOptions) {
   const spaceHeldRef = useRef(false);
   const toolBeforeSpaceRef = useRef<ToolType | null>(null);
@@ -498,6 +506,19 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      // Toggle canvas elements visibility (configurable via shortcuts.toggleElements, default Shift+E)
+      const toggleElementsShortcut = shortcuts.toggleElements ?? DEFAULT_SHORTCUTS.toggleElements ?? 'Shift+E';
+      if (toggleElementsShortcut && matchesShortcut(toggleElementsShortcut, e, englishKey)) {
+        e.preventDefault();
+        onToggleElementsVisible?.();
+        return;
+      }
+
+      const elementsHidden = elementsVisibleRef ? !elementsVisibleRef.current : false;
+      const warnElementsHidden = () => {
+        triggerToast(`Elements are hidden — first unhide by pressing ${toggleElementsShortcut}`);
+      };
+
       // Shift+1 to Shift+6 color toggles
       if (e.shiftKey && e.code >= 'Digit1' && e.code <= 'Digit6') {
         const idx = parseInt(e.code.replace('Digit', '')) - 1;
@@ -544,21 +565,25 @@ export function useKeyboardShortcuts({
         }
         if (englishKey.toLowerCase() === 'c' || e.code === 'KeyC') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           doCopy();
           return;
         }
         if (englishKey.toLowerCase() === 'x' || e.code === 'KeyX') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           doCut();
           return;
         }
         if (englishKey.toLowerCase() === 'v' || e.code === 'KeyV') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           doPaste(lastMouseWorldPosRef?.current || undefined);
           return;
         }
         if (englishKey.toLowerCase() === 'g' || e.code === 'KeyG') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           if (e.shiftKey) {
             doUngroup();
           } else {
@@ -568,10 +593,16 @@ export function useKeyboardShortcuts({
         }
         if (englishKey.toLowerCase() === 'd' || e.code === 'KeyD') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           doDuplicate();
           return;
         }
         if (englishKey.toLowerCase() === 'a' || e.code === 'KeyA') {
+          if (elementsHidden) {
+            e.preventDefault();
+            warnElementsHidden();
+            return;
+          }
           if (e.shiftKey) {
             if (selectedIndicesRef.current.length === 1) {
               const selIdx = selectedIndicesRef.current[0];
@@ -596,22 +627,26 @@ export function useKeyboardShortcuts({
         }
         if (englishKey.toLowerCase() === 'z') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           if (e.shiftKey) doRedo();
           else doUndo();
           return;
         }
         if (englishKey.toLowerCase() === 'y') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           doRedo();
           return;
         }
         if (englishKey === ']' || e.code === 'BracketRight') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           onStepFontSize?.('increase');
           return;
         }
         if (englishKey === '[' || e.code === 'BracketLeft') {
           e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
           onStepFontSize?.('decrease');
           return;
         }
@@ -648,12 +683,14 @@ export function useKeyboardShortcuts({
       // Explicit Delete/Backspace handler
       if (englishKey === 'Delete' || englishKey === 'Backspace') {
         e.preventDefault();
+        if (elementsHidden) { warnElementsHidden(); return; }
         handleClearAction();
         return;
       }
 
       // Mind Map Canvas Keyboard Shortcuts (when 1 mindmap node is selected on canvas)
       if (
+        !elementsHidden &&
         selectedIndicesRef.current.length === 1 &&
         (activeTool === 'select' || activeTool === 'pan' || activeTool === 'mindmap')
       ) {
@@ -713,7 +750,7 @@ export function useKeyboardShortcuts({
       }
 
       // Shape nudges via Arrow keys on Selected Index
-      if (selectedIndicesRef.current.length > 0 && (activeTool === 'select' || activeTool === 'pan')) {
+      if (!elementsHidden && selectedIndicesRef.current.length > 0 && (activeTool === 'select' || activeTool === 'pan')) {
         const step = e.shiftKey ? 20 : 2;
         const arrowMap: Record<string, [number, number]> = {
           ArrowLeft: [-step, 0],
@@ -838,7 +875,7 @@ export function useKeyboardShortcuts({
       }
 
       const actionMatched = Object.entries(shortcuts).find(([act, shortcutVal]) => {
-        if (!shortcutVal || act === 'fullscreen' || act === 'bookmarks') return false;
+        if (!shortcutVal || act === 'fullscreen' || act === 'toggleElements' || act === 'bookmarks') return false;
         return matchesShortcut(shortcutVal as string, e, englishKey);
       });
 
@@ -855,10 +892,13 @@ export function useKeyboardShortcuts({
             onResetColors?.();
           }
         } else if (actionName === 'undo') {
+          if (elementsHidden) { e.preventDefault(); warnElementsHidden(); return; }
           doUndo();
         } else if (actionName === 'redo') {
+          if (elementsHidden) { e.preventDefault(); warnElementsHidden(); return; }
           doRedo();
         } else if (actionName === 'clear') {
+          if (elementsHidden) { e.preventDefault(); warnElementsHidden(); return; }
           handleClearAction();
         } else {
           handleSelectTool(actionName as ToolType);
@@ -930,6 +970,7 @@ export function useKeyboardShortcuts({
     onTriggerEyedropper,
     onSelectSwatchIndex,
     onOpenBookmarks,
+    onToggleElementsVisible,
     isVideo,
   ]);
 }

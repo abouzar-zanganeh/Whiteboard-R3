@@ -51,6 +51,7 @@ export default function App() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([]);
   const [uiVisible, setUiVisible] = useState(true);
+  const [elementsHiddenByTab, setElementsHiddenByTab] = useState<Record<string, boolean>>({});
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [bootProgress, setBootProgress] = useState(15);
@@ -58,6 +59,18 @@ export default function App() {
   const [initialViewport, setInitialViewport] = useState<ViewportState | undefined>(undefined);
   const [loadingTab, setLoadingTab] = useState(false);
   const [openVideoModalOpen, setOpenVideoModalOpen] = useState(false);
+
+  const handleToggleElementsVisible = useCallback((tabId: string) => {
+    setElementsHiddenByTab(prev => {
+      const next = { ...prev };
+      if (next[tabId]) {
+        delete next[tabId];
+      } else {
+        next[tabId] = true;
+      }
+      return next;
+    });
+  }, []);
 
   // Theme management & reactivity
   const { themeMode, setThemeMode, resolvedDark, swatches } = useTheme();
@@ -515,6 +528,12 @@ export default function App() {
           removePdfFromCache(overflow.id);
           mediaManager.cleanupTabMedia(overflow.id);
           removeTabHistory(overflow.id);
+          setElementsHiddenByTab(prev => {
+            if (!prev[overflow.id]) return prev;
+            const next = { ...prev };
+            delete next[overflow.id];
+            return next;
+          });
         }
       }
 
@@ -529,6 +548,12 @@ export default function App() {
       removePdfFromCache(id);
       mediaManager.cleanupTabMedia(id);
       removeTabHistory(id);
+      setElementsHiddenByTab(prev => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
 
     if (activeTabId === id) {
@@ -1159,6 +1184,8 @@ export default function App() {
               onClearRecentTabs={handleClearRecentTabs}
               uiVisible={uiVisible}
               onUiVisibleChange={setUiVisible}
+              elementsVisible={!elementsHiddenByTab[activeTabId]}
+              onToggleElementsVisible={() => handleToggleElementsVisible(activeTabId)}
               onOpenVideo={() => setOpenVideoModalOpen(true)}
               onOpenTimer={handleOpenTimer}
               shortcuts={shortcuts}

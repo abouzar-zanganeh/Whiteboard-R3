@@ -65,7 +65,7 @@ export default function ShortcutsModal({
   const toolCategories = useMemo(() => {
     const drawingKeys = ['pen', 'eraser', 'eyedropper', 'resetColors'];
     const shapeKeys = ['line', 'arrow', 'rect', 'circle', 'text'];
-    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'bookmarks', 'clear'];
+    const canvasKeys = ['select', 'pan', 'undo', 'redo', 'fullscreen', 'toggleElements', 'bookmarks', 'clear'];
 
     const getItems = (keys: string[]) =>
       scActions.filter(action => keys.includes(action.key));
@@ -141,6 +141,12 @@ export default function ShortcutsModal({
         name: 'Toggle Clean Canvas UI',
         keys: (shortcuts.fullscreen || 'Shift+F').split('+').map(k => k === 'Shift' ? shiftKey : (k === 'Ctrl' ? modKey : (k === 'Alt' ? altKey : k.toUpperCase()))),
         description: 'Hide/show toolbars (On video tabs: 1st hides toolbars, 2nd hides video HUD, 3rd restores both)',
+      },
+      {
+        id: 'toggle-elements',
+        name: 'Hide / Unhide Canvas Elements',
+        keys: (shortcuts.toggleElements || 'Shift+E').split('+').map(k => k === 'Shift' ? shiftKey : (k === 'Ctrl' ? modKey : (k === 'Alt' ? altKey : k.toUpperCase()))),
+        description: 'Toggle visibility of all strokes, shapes, text, tables, mind maps, and images on the current tab',
       },
       {
         id: 'exit-fullscreen',
@@ -356,7 +362,7 @@ export default function ShortcutsModal({
         badge: 'Video Player',
       },
     ],
-    [modKey, altKey, shiftKey, shortcuts.fullscreen]
+    [modKey, altKey, shiftKey, shortcuts.fullscreen, shortcuts.toggleElements]
   );
 
   const editingShortcuts: StaticShortcutItem[] = useMemo(

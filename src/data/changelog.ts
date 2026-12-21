@@ -14,8 +14,8 @@ export interface ChangelogRelease {
 }
 
 export const CURRENT_VERSION = '4.7.0';
-export const CURRENT_BUILD = 342;
-export const CURRENT_BUILD_NUMBER = 342;
+export const CURRENT_BUILD = 343;
+export const CURRENT_BUILD_NUMBER = 343;
 
 export const CHANGELOG: ChangelogRelease[] = [
   {

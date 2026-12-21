@@ -93,6 +93,8 @@ export interface WhiteboardProps {
   onClearRecentTabs?: () => void;
   uiVisible?: boolean;
   onUiVisibleChange?: (visible: boolean | ((prev: boolean) => boolean)) => void;
+  elementsVisible?: boolean;
+  onToggleElementsVisible?: () => void;
   onOpenVideo?: () => void;
   onOpenTimer?: () => void;
   shortcuts?: Shortcuts;
@@ -121,6 +123,8 @@ export default function Whiteboard({
   onClearRecentTabs,
   uiVisible: propUiVisible,
   onUiVisibleChange,
+  elementsVisible = true,
+  onToggleElementsVisible,
   onOpenVideo,
   onOpenTimer,
   shortcuts: propShortcuts,
@@ -696,6 +700,14 @@ export default function Whiteboard({
     uiVisibleRef.current = uiVisible;
   }, [uiVisible]);
 
+  const elementsVisibleRef = useRef(elementsVisible);
+  elementsVisibleRef.current = elementsVisible;
+
+  const toggleElementsShortcutLabel = shortcuts.toggleElements ?? DEFAULT_SHORTCUTS.toggleElements ?? 'Shift+E';
+  const warnElementsHidden = useCallback(() => {
+    triggerToast(`Elements are hidden — first unhide by pressing ${toggleElementsShortcutLabel}`);
+  }, [triggerToast, toggleElementsShortcutLabel]);
+
   const setUiVisible = (action: boolean | ((prev: boolean) => boolean)) => {
     if (onUiVisibleChange) {
       onUiVisibleChange(action);
@@ -1222,6 +1234,7 @@ export default function Whiteboard({
     resolvedDark,
     isPdf,
     isVideo,
+    elementsVisibleRef,
   });
 
   stableRedrawRef.current = redraw;
@@ -1417,6 +1430,9 @@ export default function Whiteboard({
   });
 
   const handleWhiteboardClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!elementsVisibleRef.current) {
+      return;
+    }
     if (suppressNextClickRef.current) {
       suppressNextClickRef.current = false;
       return;
@@ -1552,6 +1568,10 @@ export default function Whiteboard({
   // ── Actions ──
 
   const handleClearAction = () => {
+    if (!elementsVisibleRef.current) {
+      warnElementsHidden();
+      return;
+    }
     if (selectedIndicesRef.current.length > 0) {
       const before = JSON.parse(JSON.stringify(strokesRef.current));
       const selectedStrokes = new Set<Stroke>(
@@ -1636,6 +1656,10 @@ export default function Whiteboard({
       }
 
       e.preventDefault();
+      if (!elementsVisibleRef.current) {
+        warnElementsHidden();
+        return;
+      }
       const targetPos = lastMouseWorldPosRef.current || undefined;
       doPaste(targetPos, e);
     };
@@ -1644,7 +1668,7 @@ export default function Whiteboard({
     return () => {
       window.removeEventListener('paste', handleGlobalPaste);
     };
-  }, [doPaste]);
+  }, [doPaste, warnElementsHidden]);
 
   // Load custom manual audio file onto active tab and trigger AudioPlayerHud
   const handleLoadCustomAudio = useCallback(async (file: File) => {
@@ -1702,6 +1726,10 @@ export default function Whiteboard({
 
     // 4. Image File
     if (file.type.startsWith('image/')) {
+      if (!elementsVisibleRef.current) {
+        warnElementsHidden();
+        return;
+      }
       const sp = dropScreenPos || { x: viewport.w / 2, y: viewport.h / 2 };
       const wp = screenToWorld(sp.x, sp.y);
       pasteImageBlob(file, wp);
@@ -1710,7 +1738,7 @@ export default function Whiteboard({
     }
 
     triggerToast(`Unsupported file type: ${file.name}`);
-  }, [handleLoadCustomAudio, viewport, screenToWorld, pasteImageBlob, triggerToast]);
+  }, [handleLoadCustomAudio, viewport, screenToWorld, pasteImageBlob, triggerToast, warnElementsHidden]);
 
   // Trigger file picker dialog for Ctrl+O and Menu
   const triggerSmartOpenPicker = useCallback(() => {
@@ -2148,6 +2176,57 @@ export default function Whiteboard({
     }
   }, [isPdf, pageLayouts.length, isVideo, videoSrc, handleToggleVideoBookmarksDrawer]);
 
+  // Keep canvas synchronously in sync whenever per-tab element visibility changes
+  useEffect(() => {
+    elementsVisibleRef.current = elementsVisible;
+    redrawNow();
+  }, [elementsVisible, redrawNow]);
+
+  const handleToggleElementsVisible = useCallback(() => {
+    const currentlyVisible = elementsVisibleRef.current;
+    if (currentlyVisible) {
+      // Commit active edits and cancel any in-flight gestures before hiding
+      commitTextRef.current?.();
+      if (editingCell) {
+        commitCellEdit();
+      }
+      isDrawingRef.current = false;
+      activeDrawingRef.current = null;
+      middleButtonLineRef.current = false;
+      isDraggingSelectionRef.current = false;
+      isResizingRef.current = false;
+      if (isRotatingRef) isRotatingRef.current = false;
+      isMarqueeSelectingRef.current = false;
+      marqueeBoundsRef.current = null;
+      setMarqueeBounds(null);
+      updateSelection([]);
+      stopSpringAnimation(true);
+      stopCollapseAnimation(true);
+
+      elementsVisibleRef.current = false;
+      onToggleElementsVisible?.();
+      redrawNow();
+      triggerToast(`Elements hidden (Press ${toggleElementsShortcutLabel} to unhide)`);
+    } else {
+      elementsVisibleRef.current = true;
+      onToggleElementsVisible?.();
+      redrawNow();
+      triggerToast('Elements visible');
+    }
+  }, [
+    editingCell,
+    commitCellEdit,
+    isRotatingRef,
+    setMarqueeBounds,
+    updateSelection,
+    stopSpringAnimation,
+    stopCollapseAnimation,
+    onToggleElementsVisible,
+    redrawNow,
+    triggerToast,
+    toggleElementsShortcutLabel,
+  ]);
+
   // ── Keyboard Shortcuts Listener Hook ──
   useKeyboardShortcuts({
     shortcutPanelOpen,
@@ -2220,6 +2299,8 @@ export default function Whiteboard({
     onSelectSwatchIndex: setActiveSwatchIdx,
     onResetColors: handleResetColors,
     onOpenBookmarks: handleOpenBookmarksShortcut,
+    elementsVisibleRef,
+    onToggleElementsVisible: handleToggleElementsVisible,
     isModalOpen: isAnyModalOpen,
   });
 
@@ -2408,8 +2489,18 @@ export default function Whiteboard({
         height={viewport.h}
         style={{ WebkitTouchCallout: 'none' }}
         onPointerDown={(e) => {
+          if (!elementsVisibleRef.current) {
+            // Allow right-click pan and pan/zoom tool navigation while elements are hidden
+            const isAllowedNavigation =
+              e.button === 2 ||
+              (e.button === 0 && (activeTool === 'pan' || activeTool === 'zoom' || spaceHeldRef.current));
+            if (!isAllowedNavigation) {
+              warnElementsHidden();
+              return;
+            }
+          }
           if (isVideo && videoElementRef.current && !videoElementRef.current.paused) {
-            if (activeTool !== 'select' && activeTool !== 'pan') {
+            if (activeTool !== 'select' && activeTool !== 'pan' && activeTool !== 'zoom') {
               videoElementRef.current.pause();
             }
           }
@@ -2453,23 +2544,28 @@ export default function Whiteboard({
             }
           }
         }}
-        onDoubleClick={handleDoubleClick}
+        onDoubleClick={(e) => {
+          if (!elementsVisibleRef.current) return;
+          handleDoubleClick(e);
+        }}
         onClick={handleWhiteboardClick}
         onContextMenu={(e) => {
           e.preventDefault();
           if (panWasDragRef.current) return;
 
-          const canvas = canvasRef.current;
-          if (canvas) {
-            const ctx = canvas.getContext('2d');
-            const sp = getScreenPos(e);
-            const wp = screenToWorld(sp.x, sp.y);
-            const hitIdx = hitTest(strokesRef.current, wp.x, wp.y, ctx);
+          if (elementsVisibleRef.current) {
+            const canvas = canvasRef.current;
+            if (canvas) {
+              const ctx = canvas.getContext('2d');
+              const sp = getScreenPos(e);
+              const wp = screenToWorld(sp.x, sp.y);
+              const hitIdx = hitTest(strokesRef.current, wp.x, wp.y, ctx);
 
-            if (hitIdx !== -1) {
-              if (!selectedIndicesRef.current.includes(hitIdx)) {
-                updateSelection([hitIdx]);
-                redraw();
+              if (hitIdx !== -1) {
+                if (!selectedIndicesRef.current.includes(hitIdx)) {
+                  updateSelection([hitIdx]);
+                  redraw();
+                }
               }
             }
           }
@@ -2716,7 +2812,13 @@ export default function Whiteboard({
         onUngroup={doUngroup}
         onCut={doCut}
         onCopy={doCopy}
-        onPaste={doPaste}
+        onPaste={(targetWorldPos) => {
+          if (!elementsVisibleRef.current) {
+            warnElementsHidden();
+            return;
+          }
+          doPaste(targetWorldPos);
+        }}
         onDuplicate={doDuplicate}
         onDelete={handleClearAction}
         screenToWorld={screenToWorld}

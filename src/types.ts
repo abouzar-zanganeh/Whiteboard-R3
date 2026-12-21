@@ -159,6 +159,7 @@ export interface Shortcuts {
   eyedropper?: string;
   resetColors?: string;
   fullscreen?: string;
+  toggleElements?: string;
   bookmarks?: string;
 }
 

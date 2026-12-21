@@ -38,6 +38,7 @@ export interface UseCanvasRendererOptions {
   resolvedDark: boolean;
   isPdf?: boolean;
   isVideo?: boolean;
+  elementsVisibleRef?: MutableRefObject<boolean>;
 }
 
 export interface RedrawOptions {
@@ -71,6 +72,7 @@ export function useCanvasRenderer({
   resolvedDark,
   isPdf,
   isVideo,
+  elementsVisibleRef,
 }: UseCanvasRendererOptions) {
   const repositionTextareaRef = useRef(repositionTextarea);
   repositionTextareaRef.current = repositionTextarea;
@@ -158,8 +160,11 @@ export function useCanvasRenderer({
     ctx.translate(panXRef.current, panYRef.current);
     ctx.scale(scaleRef.current, scaleRef.current);
 
-    // Render mindmap curved connecting lines with animated branch positions & opacities
-    renderMindMapConnections(ctx, strokesRef.current, !resolvedDarkRef.current, collapseAnimNodesRef?.current);
+    const elementsVisible = elementsVisibleRef ? elementsVisibleRef.current : true;
+
+    if (elementsVisible) {
+      // Render mindmap curved connecting lines with animated branch positions & opacities
+      renderMindMapConnections(ctx, strokesRef.current, !resolvedDarkRef.current, collapseAnimNodesRef?.current);
 
     const mindMapMap = new Map<string, TextStroke>();
     strokesRef.current.forEach(s => {
@@ -324,6 +329,7 @@ export function useCanvasRenderer({
       ctx.stroke();
       ctx.restore();
     }
+    }
 
     if (zoomMarqueeBoundsRef && zoomMarqueeBoundsRef.current) {
       ctx.save();
@@ -358,6 +364,7 @@ export function useCanvasRenderer({
     mmDropTargetIdRef,
     activeDrawingRef,
     marqueeBoundsRef,
+    elementsVisibleRef,
   ]);
 
   const performRedrawRef = useRef(performRedraw);
