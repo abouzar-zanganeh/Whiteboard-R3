@@ -19,7 +19,6 @@ export interface PenStroke extends BaseStroke {
 export interface HighlighterStroke extends BaseStroke {
   type: 'highlighter';
   points: [number, number][];
-  opacity?: number;
 }
 
 export interface EraserStroke extends BaseStroke {

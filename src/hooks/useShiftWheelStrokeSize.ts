@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Stroke, UndoRedoCommand } from '../types';
+import { Stroke, ToolType, UndoRedoCommand } from '../types';
+import { MIN_HIGHLIGHTER_SIZE, MAX_HIGHLIGHTER_SIZE } from '../utils/highlighter';
 
 export const MIN_STROKE_SIZE = 1;
 export const MAX_STROKE_SIZE = 24;
@@ -15,12 +16,11 @@ export interface StrokeSizePreviewState {
 }
 
 export interface UseShiftWheelStrokeSizeOptions {
+  activeTool?: ToolType;
   strokeSize: number;
   setStrokeSize: (size: number) => void;
-  minSize?: number;
-  maxSize?: number;
-  stepSize?: number;
-  suppressDotPreview?: boolean;
+  highlighterSize?: number;
+  setHighlighterSize?: (size: number) => void;
   strokesRef: React.RefObject<Stroke[]>;
   selectedIndicesRef: React.RefObject<number[]>;
   undoStackRef: React.RefObject<UndoRedoCommand[]>;
@@ -33,12 +33,11 @@ export interface UseShiftWheelStrokeSizeOptions {
 }
 
 export function useShiftWheelStrokeSize({
+  activeTool,
   strokeSize,
   setStrokeSize,
-  minSize = MIN_STROKE_SIZE,
-  maxSize = MAX_STROKE_SIZE,
-  stepSize = 1,
-  suppressDotPreview = false,
+  highlighterSize = 24,
+  setHighlighterSize,
   strokesRef,
   selectedIndicesRef,
   undoStackRef,
@@ -53,6 +52,16 @@ export function useShiftWheelStrokeSize({
   useEffect(() => {
     strokeSizeRef.current = strokeSize;
   }, [strokeSize]);
+
+  const highlighterSizeRef = useRef<number>(highlighterSize);
+  useEffect(() => {
+    highlighterSizeRef.current = highlighterSize;
+  }, [highlighterSize]);
+
+  const activeToolRef = useRef<ToolType | undefined>(activeTool);
+  useEffect(() => {
+    activeToolRef.current = activeTool;
+  }, [activeTool]);
 
   const [preview, setPreview] = useState<StrokeSizePreviewState>({
     visible: false,
@@ -157,19 +166,81 @@ export function useShiftWheelStrokeSize({
       }
 
       const sp = getScreenPos(e);
+      const selected = selectedIndicesRef.current;
+      const isOnlyHighlighterSelected =
+        selected.length > 0 && selected.every(idx => strokesRef.current[idx]?.type === 'highlighter');
+      const isHighlighterMode =
+        Boolean(setHighlighterSize) &&
+        (isOnlyHighlighterSelected || (selected.length === 0 && activeToolRef.current === 'highlighter'));
+
+      if (isHighlighterMode && setHighlighterSize) {
+        let nextHlSize = highlighterSizeRef.current;
+        const stepAmount = 2;
+
+        if (Math.abs(dominantDelta) >= TRACKPAD_DELTA_THRESHOLD) {
+          deltaAccumRef.current = 0;
+          const step = dominantDelta < 0 ? stepAmount : -stepAmount;
+          nextHlSize = Math.max(
+            MIN_HIGHLIGHTER_SIZE,
+            Math.min(MAX_HIGHLIGHTER_SIZE, highlighterSizeRef.current + step)
+          );
+        } else {
+          deltaAccumRef.current += dominantDelta;
+          if (Math.abs(deltaAccumRef.current) >= TRACKPAD_DELTA_THRESHOLD) {
+            const step = deltaAccumRef.current < 0 ? stepAmount : -stepAmount;
+            deltaAccumRef.current = 0;
+            nextHlSize = Math.max(
+              MIN_HIGHLIGHTER_SIZE,
+              Math.min(MAX_HIGHLIGHTER_SIZE, highlighterSizeRef.current + step)
+            );
+          }
+        }
+
+        if (nextHlSize !== highlighterSizeRef.current) {
+          highlighterSizeRef.current = nextHlSize;
+          setHighlighterSize(nextHlSize);
+
+          if (isOnlyHighlighterSelected) {
+            if (undoBeforeRef.current === null) {
+              undoBeforeRef.current = JSON.parse(JSON.stringify(strokesRef.current));
+            }
+            selected.forEach(idx => {
+              if (strokesRef.current[idx]) {
+                strokesRef.current[idx].size = nextHlSize;
+              }
+            });
+            redraw();
+
+            if (commitTimerRef.current !== null) {
+              window.clearTimeout(commitTimerRef.current);
+            }
+            commitTimerRef.current = window.setTimeout(() => {
+              commitPendingUndo();
+            }, UNDO_COMMIT_DEBOUNCE_MS);
+          }
+        }
+
+        // Hide the circular dot preview; the vertical HighlighterCursorOverlay updates live
+        if (previewVisibleRef.current) {
+          previewVisibleRef.current = false;
+          setPreview(prev => (prev.visible ? { ...prev, visible: false } : prev));
+        }
+        return true;
+      }
+
       let nextSize = strokeSizeRef.current;
 
       // Accumulate small trackpad deltas while stepping immediately on discrete mouse wheel notches
       if (Math.abs(dominantDelta) >= TRACKPAD_DELTA_THRESHOLD) {
         deltaAccumRef.current = 0;
-        const step = dominantDelta < 0 ? stepSize : -stepSize;
-        nextSize = Math.max(minSize, Math.min(maxSize, strokeSizeRef.current + step));
+        const step = dominantDelta < 0 ? 1 : -1;
+        nextSize = Math.max(MIN_STROKE_SIZE, Math.min(MAX_STROKE_SIZE, strokeSizeRef.current + step));
       } else {
         deltaAccumRef.current += dominantDelta;
         if (Math.abs(deltaAccumRef.current) >= TRACKPAD_DELTA_THRESHOLD) {
-          const step = deltaAccumRef.current < 0 ? stepSize : -stepSize;
+          const step = deltaAccumRef.current < 0 ? 1 : -1;
           deltaAccumRef.current = 0;
-          nextSize = Math.max(minSize, Math.min(maxSize, strokeSizeRef.current + step));
+          nextSize = Math.max(MIN_STROKE_SIZE, Math.min(MAX_STROKE_SIZE, strokeSizeRef.current + step));
         }
       }
 
@@ -178,7 +249,7 @@ export function useShiftWheelStrokeSize({
         setStrokeSize(nextSize);
 
         const nonTextIndices = selectedIndicesRef.current.filter(
-          idx => strokesRef.current[idx]?.type !== 'text'
+          idx => strokesRef.current[idx]?.type !== 'text' && strokesRef.current[idx]?.type !== 'highlighter'
         );
         if (nonTextIndices.length > 0) {
           if (undoBeforeRef.current === null) {
@@ -198,19 +269,14 @@ export function useShiftWheelStrokeSize({
         }
       }
 
-      if (suppressDotPreview) {
-        previewVisibleRef.current = false;
-        setPreview(prev => (prev.visible ? { ...prev, visible: false } : prev));
-      } else {
-        previewVisibleRef.current = true;
-        setPreview({
-          visible: true,
-          x: sp.x,
-          y: sp.y,
-          size: nextSize,
-          scale: scaleRef.current,
-        });
-      }
+      previewVisibleRef.current = true;
+      setPreview({
+        visible: true,
+        x: sp.x,
+        y: sp.y,
+        size: nextSize,
+        scale: scaleRef.current,
+      });
 
       return true;
     },
@@ -218,10 +284,7 @@ export function useShiftWheelStrokeSize({
       isAnyModalOpenRef,
       getScreenPos,
       setStrokeSize,
-      minSize,
-      maxSize,
-      stepSize,
-      suppressDotPreview,
+      setHighlighterSize,
       selectedIndicesRef,
       strokesRef,
       redraw,

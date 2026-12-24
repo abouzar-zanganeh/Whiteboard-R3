@@ -14,26 +14,26 @@ export interface ChangelogRelease {
 }
 
 export const CURRENT_VERSION = '4.9.0';
-export const CURRENT_BUILD = 346;
-export const CURRENT_BUILD_NUMBER = 346;
+export const CURRENT_BUILD = 351;
+export const CURRENT_BUILD_NUMBER = 351;
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '4.9.0',
-    build: 346,
-    date: '2026-12-21',
-    title: 'Freehand Highlighter Tool & Dynamic Vertical Bar Cursor',
+    build: 351,
+    date: '2026-12-24',
+    title: 'Dedicated Highlighter Tool & Unified Overlap Compositing',
     type: 'minor',
     highlights: [
-      'Added a freehand Highlighter tool inside the Text sub-menu (shortcut X) with a serifless vertical bar cursor, independent persistent color/height, Shift horizontal lock, Shift + Scroll resizing, and R color reset.'
+      'Added a dedicated Highlighter tool with the X shortcut, default yellow swatch (#F59E0B), dynamically sized native cursor, straight-line-by-default drawing, and uniform non-compounding overlaps.'
     ],
     changes: [
-      { type: 'feature', description: 'Added canonical HighlighterStroke type, constants, and localStorage persistence (#F59E0B default color, 24px default height, 6–80px range).' },
-      { type: 'feature', description: 'Added single-pass translucent rendering with flat butt line caps, multiply blend mode in light mode/PDF export, and source-over alpha in dark mode, plus full bounds, hit-testing, move, resize, rotate, and auto-group support.' },
-      { type: 'feature', description: 'Added HighlighterCursorOverlay displaying a zoom-scaled serifless vertical bar matching the active highlighter height and color.' },
-      { type: 'feature', description: 'Added Highlighter (X) under the existing Text tool menu with a distinct marker-nib icon and remembered sub-tool state with no extra top-level toolbar slot.' },
-      { type: 'feature', description: 'Integrated independent highlighter color selection with swatches, swatch editing, the Q eyedropper, and R color reset, and reused Shift + Scroll resizing with Undo/Redo support.' },
-      { type: 'feature', description: 'Added Shift-drag constraint for straight horizontal highlight strokes.' }
+      { type: 'feature', description: 'Added the Highlighter tool with default shortcut X (shown and customizable in the Shortcuts modal under Drawing & Brushes), independent color/size persistence (8–72px), and a distinct Highlighted Text toolbar icon.' },
+      { type: 'feature', description: 'Defaulted highlighter color to the yellow swatch (#F59E0B) with full customization via swatch clicks, Shift+1–6 keyboard shortcuts, eyedropper, and right-click color picker.' },
+      { type: 'improvement', description: 'Used a dynamically resized native CSS SVG cursor (Shift + Scroll to resize height) for smooth hardware-cursor performance.' },
+      { type: 'feature', description: 'Set default drag behavior to straight horizontal/vertical lines, with Shift + Drag for freeform highlighting.' },
+      { type: 'improvement', description: 'Added a single shared offscreen compositing layer so overlapping highlight strokes maintain uniform color and transparency across the live canvas (including mid-drag) and PNG/JPEG/video frame exports.' },
+      { type: 'feature', description: 'Added highlighter rendering support to annotated PDF export.' }
     ]
   },
   {

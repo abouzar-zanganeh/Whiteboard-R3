@@ -13,7 +13,6 @@ import {
   autoGroupStroke,
 } from '../utils/geometry';
 import { getStoredSettings, normalizePenDotIdleTimeout } from '../utils/settings';
-import { DEFAULT_HIGHLIGHTER_COLOR, DEFAULT_HIGHLIGHTER_SIZE, HIGHLIGHTER_OPACITY } from '../utils/highlighter';
 import {
   layoutMindMapTree,
   isMindMapNodeHidden,
@@ -24,6 +23,11 @@ import { useMindMapDrag } from './useMindMapDrag';
 import { useMindMapCollapse } from './useMindMapCollapse';
 import { expandGroupIndices } from './useGrouping';
 import { sampleMedianColorAtPoint } from '../utils/colorSampler';
+import {
+  DEFAULT_HIGHLIGHTER_COLOR,
+  DEFAULT_HIGHLIGHTER_SIZE,
+  snapHighlighterPoint,
+} from '../utils/highlighter';
 
 export interface UsePointerHandlersProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -52,8 +56,8 @@ export interface UsePointerHandlersProps {
   // Tool & Settings
   activeTool: ToolType;
   strokeSize: number;
-  activeColorRef: React.MutableRefObject<string>;
   highlighterSize?: number;
+  activeColorRef: React.MutableRefObject<string>;
   highlighterColorRef?: React.MutableRefObject<string>;
   swatches: string[];
   settings: { preventOverlap?: boolean; [key: string]: any };
@@ -175,8 +179,8 @@ export function usePointerHandlers({
   cancelViewportAnimations,
   activeTool,
   strokeSize,
-  activeColorRef,
   highlighterSize = DEFAULT_HIGHLIGHTER_SIZE,
+  activeColorRef,
   highlighterColorRef,
   swatches,
   settings,
@@ -795,14 +799,10 @@ export function usePointerHandlers({
         points: [[wp.x, wp.y]],
       };
     } else if (activeTool === 'highlighter') {
-      if (e.shiftKey) {
-        e.preventDefault();
-      }
       activeDrawingRef.current = {
         type: 'highlighter',
         color: highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR,
         size: highlighterSize,
-        opacity: HIGHLIGHTER_OPACITY,
         points: [[wp.x, wp.y]],
       };
     }
@@ -1102,16 +1102,21 @@ export function usePointerHandlers({
         activeDrawingRef.current.points.push([wp.x, wp.y]);
         redraw();
       } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter') {
-        if (e.shiftKey) {
-          // Shift constrains highlighting to a razor-straight horizontal line anchored at startY
-          activeDrawingRef.current.points = [
-            [startXRef.current, startYRef.current],
-            [wp.x, startYRef.current],
-          ];
+        activeDrawingRef.current.color = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
+        if (!e.shiftKey) {
+          const startPt: [number, number] = [startXRef.current, startYRef.current];
+          const snapped = snapHighlighterPoint(startPt, [wp.x, wp.y]);
+          activeDrawingRef.current.points = [startPt, snapped];
+          redraw();
         } else {
-          activeDrawingRef.current.points.push([wp.x, wp.y]);
+          const pts = activeDrawingRef.current.points;
+          const prev = pts[pts.length - 1];
+          const minWorldDist = 2 / Math.max(scaleRef.current || 1, 0.25);
+          if (!prev || Math.hypot(wp.x - prev[0], wp.y - prev[1]) >= minWorldDist) {
+            pts.push([wp.x, wp.y]);
+            redraw();
+          }
         }
-        redraw();
       } else {
         updateShapePreview(wp.x, wp.y, e);
       }
@@ -1447,22 +1452,9 @@ export function usePointerHandlers({
         activeDrawingRef.current = null;
         persistStrokes();
       } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter' && !middleButtonLineRef.current) {
-        const storedSettings = getStoredSettings();
-        const before = JSON.parse(JSON.stringify(strokesRef.current));
         strokesRef.current.push(activeDrawingRef.current);
         const newIdx = strokesRef.current.length - 1;
-
-        let isGrouped = false;
-        if (storedSettings.autoLockAnnotations !== false) {
-          const ctx = canvas.getContext('2d');
-          isGrouped = autoGroupStroke(strokesRef.current, newIdx, ctx);
-        }
-
-        if (isGrouped) {
-          undoStackRef.current.push({ type: 'clear', strokes: before });
-        } else {
-          undoStackRef.current.push({ type: 'add', idx: newIdx });
-        }
+        undoStackRef.current.push({ type: 'add', idx: newIdx });
         redoStackRef.current.length = 0;
         activeDrawingRef.current = null;
         persistStrokes();

@@ -10,7 +10,6 @@ import { ContextMenu } from './ContextMenu';
 import TextEditorOverlay from './TextEditorOverlay';
 import { CanvasColorSampler } from './CanvasColorSampler';
 import { StrokeSizePreviewDot } from './StrokeSizePreviewDot';
-import { HighlighterCursorOverlay } from './HighlighterCursorOverlay';
 import WhiteboardModals from './WhiteboardModals';
 import { AiApiKeyPromptModal } from './AiApiKeyPromptModal';
 import { isNewVersionAvailable } from '../data/changelog';
@@ -73,10 +72,9 @@ import {
 } from '../utils/textColor';
 import {
   DEFAULT_HIGHLIGHTER_COLOR,
-  MIN_HIGHLIGHTER_SIZE,
-  MAX_HIGHLIGHTER_SIZE,
-  HIGHLIGHTER_SIZE_STEP,
   clampHighlighterSize,
+  getHighlighterCursorHeightPx,
+  buildHighlighterCursorCss,
   loadStoredHighlighterColor,
   saveStoredHighlighterColor,
   loadStoredHighlighterSize,
@@ -468,25 +466,27 @@ export default function Whiteboard({
   const textFillModeRef = useRef<'none' | 'one-shot' | 'persistent'>('none');
   const suppressNextClickRef = useRef<boolean>(false);
   const isFilledTextArmed = textFillMode !== 'none';
-  const [lastSelectedTextSubTool, setLastSelectedTextSubTool] = useState<'plain' | 'filled' | 'highlighter'>('plain');
-  const [highlighterColor, setHighlighterColor] = useState<string>(() => loadStoredHighlighterColor());
-  const highlighterColorRef = useRef<string>(highlighterColor);
-  useEffect(() => {
-    highlighterColorRef.current = highlighterColor;
-  }, [highlighterColor]);
-  const [highlighterSize, setHighlighterSize] = useState<number>(() => loadStoredHighlighterSize());
-  const highlighterSizeRef = useRef<number>(highlighterSize);
-  useEffect(() => {
-    highlighterSizeRef.current = highlighterSize;
-  }, [highlighterSize]);
-  const [highlighterCursor, setHighlighterCursor] = useState<{ visible: boolean; x: number; y: number }>({
-    visible: false,
-    x: 0,
-    y: 0,
-  });
+  const [lastSelectedTextSubTool, setLastSelectedTextSubTool] = useState<'plain' | 'filled'>('plain');
   const [isPanningState, setIsPanningState] = useState(false);
   const editingStrokeSnapshotRef = useRef<TextStroke | null>(null);
   const [strokeSize, setStrokeSize] = useState<number>(() => (isVideo ? 3 : 1));
+  const [highlighterColor, setHighlighterColorState] = useState<string>(() => loadStoredHighlighterColor());
+  const highlighterColorRef = useRef<string>(highlighterColor);
+  const setHighlighterColor = useCallback((color: string) => {
+    const normalized = color.toUpperCase();
+    setHighlighterColorState(normalized);
+    highlighterColorRef.current = normalized;
+    saveStoredHighlighterColor(normalized);
+  }, []);
+
+  const [highlighterSize, setHighlighterSizeState] = useState<number>(() => loadStoredHighlighterSize());
+  const setHighlighterSize = useCallback((size: number) => {
+    const clamped = clampHighlighterSize(size);
+    setHighlighterSizeState(clamped);
+    saveStoredHighlighterSize(clamped);
+  }, []);
+
+  const lastHighlighterCursorHeightRef = useRef<number>(-1);
   const [fontSize, setFontSize] = useState<number>(() => (isPdf ? 12 : 24));
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [markdownModalOpen, setMarkdownModalOpen] = useState(false);
@@ -1289,8 +1289,6 @@ export default function Whiteboard({
       setLastSelectedShape(tool);
     } else if (tool === 'text') {
       setLastSelectedTextSubTool('plain');
-    } else if (tool === 'highlighter') {
-      setLastSelectedTextSubTool('highlighter');
     }
     updateSelection([]);
     redraw();
@@ -1514,24 +1512,12 @@ export default function Whiteboard({
   const isAnyModalOpenRef = useRef(isAnyModalOpen);
   isAnyModalOpenRef.current = isAnyModalOpen;
 
-  const isHighlighterContext =
-    activeTool === 'highlighter' ||
-    (selectedIndices.length === 1 && strokesRef.current[selectedIndices[0]]?.type === 'highlighter');
-
-  const handleSetHighlighterSizePersisted = useCallback((nextSize: number) => {
-    const clamped = clampHighlighterSize(nextSize);
-    setHighlighterSize(clamped);
-    highlighterSizeRef.current = clamped;
-    saveStoredHighlighterSize(clamped);
-  }, []);
-
   const { strokeSizePreview, handleShiftWheel } = useShiftWheelStrokeSize({
-    strokeSize: isHighlighterContext ? highlighterSize : strokeSize,
-    setStrokeSize: isHighlighterContext ? handleSetHighlighterSizePersisted : setStrokeSize,
-    minSize: isHighlighterContext ? MIN_HIGHLIGHTER_SIZE : 1,
-    maxSize: isHighlighterContext ? MAX_HIGHLIGHTER_SIZE : 24,
-    stepSize: isHighlighterContext ? HIGHLIGHTER_SIZE_STEP : 1,
-    suppressDotPreview: activeTool === 'highlighter',
+    activeTool,
+    strokeSize,
+    setStrokeSize,
+    highlighterSize,
+    setHighlighterSize,
     strokesRef,
     selectedIndicesRef,
     undoStackRef,
@@ -1542,6 +1528,21 @@ export default function Whiteboard({
     persistStrokes,
     isAnyModalOpenRef,
   });
+
+  const syncNativeHighlighterCursor = useCallback((size: number, scale: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const hPx = getHighlighterCursorHeightPx(size, scale);
+    if (lastHighlighterCursorHeightRef.current === hPx) return;
+    lastHighlighterCursorHeightRef.current = hPx;
+    canvas.style.setProperty('--highlighter-cursor', buildHighlighterCursorCss(size, scale));
+  }, []);
+
+  useEffect(() => {
+    if (activeTool === 'highlighter') {
+      syncNativeHighlighterCursor(highlighterSize, scaleRef.current);
+    }
+  }, [activeTool, highlighterSize, scaleState, syncNativeHighlighterCursor]);
 
   const strokePreviewColor = useMemo(() => {
     if (selectedIndices.length === 1) {
@@ -1565,6 +1566,9 @@ export default function Whiteboard({
 
       if (e.ctrlKey || e.metaKey) {
         startZoom(sp.x, sp.y, e.deltaY);
+        if (activeTool === 'highlighter') {
+          syncNativeHighlighterCursor(highlighterSize, scaleRef.current);
+        }
         repositionTextarea();
       } else if (handleShiftWheel(e)) {
         return;
@@ -1594,7 +1598,7 @@ export default function Whiteboard({
         textInput.removeEventListener('wheel', handleNativeWheel);
       }
     };
-  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll, handleShiftWheel]);
+  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll, handleShiftWheel, activeTool, highlighterSize, syncNativeHighlighterCursor]);
 
   // ── Middle click color switcher when text area is active and cursor is inside ──
   useMiddleClickColorPicker({
@@ -1966,8 +1970,8 @@ export default function Whiteboard({
     cancelViewportAnimations,
     activeTool,
     strokeSize,
-    activeColorRef,
     highlighterSize,
+    activeColorRef,
     highlighterColorRef,
     swatches,
     settings,
@@ -2116,26 +2120,29 @@ export default function Whiteboard({
     }
 
     // Resolve target swatch slot
-    const isHighlighterSampler = prevTool === 'highlighter';
     let targetIdx = activeSwatchIdxRef.current;
-    if (isHighlighterSampler) {
-      const foundHl = swatches.findIndex(c => c.toLowerCase() === highlighterColorRef.current.toLowerCase());
-      if (foundHl !== -1) targetIdx = foundHl;
-    } else if (targetIdx < 0 || targetIdx >= swatches.length) {
+    if (targetIdx < 0 || targetIdx >= swatches.length) {
       const found = swatches.findIndex(c => c.toLowerCase() === activeColorRef.current.toLowerCase());
       targetIdx = found !== -1 ? found : 0;
     }
 
-    // 1. Update active color (keep highlighter color isolated from pen/global color)
-    if (isHighlighterSampler) {
+    const isOnlyHlSelected =
+      selectedIndicesRef.current.length > 0 &&
+      selectedIndicesRef.current.every(idx => strokesRef.current[idx]?.type === 'highlighter');
+    if (prevTool === 'highlighter' || isOnlyHlSelected) {
       setHighlighterColor(pickedColor);
-      highlighterColorRef.current = pickedColor;
-      saveStoredHighlighterColor(pickedColor);
-    } else {
-      setActiveColor(pickedColor);
-      activeColorRef.current = pickedColor;
-      textCurrentColorRef.current = pickedColor;
+      updateSwatchAtIndex(targetIdx, pickedColor);
+      setActiveSwatchIdx(targetIdx);
+      applyColorToSelected(pickedColor);
+      setActiveTool(prevTool);
+      triggerToast(`Sampled highlighter color ${pickedColor.toUpperCase()} to swatch ${targetIdx + 1}`);
+      return;
     }
+
+    // 1. Update active stroke color & ref
+    setActiveColor(pickedColor);
+    activeColorRef.current = pickedColor;
+    textCurrentColorRef.current = pickedColor;
     setActiveSwatchIdx(targetIdx);
 
     // 2. Update active palette swatch & persistent storage
@@ -2145,7 +2152,7 @@ export default function Whiteboard({
     applyColorToSelected(pickedColor);
 
     // 4. If text editor is active, update text editor color
-    if (!isHighlighterSampler && textInputRef.current && textInputRef.current.style.display !== 'none') {
+    if (textInputRef.current && textInputRef.current.style.display !== 'none') {
       textCurrentColorRef.current = pickedColor;
       const ta = textInputRef.current;
       const start = ta.selectionStart ?? 0;
@@ -2175,11 +2182,7 @@ export default function Whiteboard({
     // 5. Restore previous tool (transient action guarantee)
     setActiveTool(prevTool);
 
-    triggerToast(
-      isHighlighterSampler
-        ? `Sampled highlighter color ${pickedColor.toUpperCase()} to swatch ${targetIdx + 1}`
-        : `Sampled color ${pickedColor.toUpperCase()} to swatch ${targetIdx + 1}`
-    );
+    triggerToast(`Sampled color ${pickedColor.toUpperCase()} to swatch ${targetIdx + 1}`);
   }, [
     samplingTarget,
     swatches,
@@ -2208,11 +2211,6 @@ export default function Whiteboard({
     setActiveSwatchIdx(0);
     applyColorToSelected(defaultColor);
 
-    // Reset independent highlighter color back to default yellow swatch (#F59E0B)
-    setHighlighterColor(DEFAULT_HIGHLIGHTER_COLOR);
-    highlighterColorRef.current = DEFAULT_HIGHLIGHTER_COLOR;
-    saveStoredHighlighterColor(DEFAULT_HIGHLIGHTER_COLOR);
-
     // Reset default text background fill color to #FFFFFF (in both dark and light modes)
     setTextBgColor(DEFAULT_TEXT_BG_COLOR);
     textBgColorRef.current = DEFAULT_TEXT_BG_COLOR;
@@ -2232,8 +2230,10 @@ export default function Whiteboard({
       syncTextBackdrop();
     }
 
-    triggerToast('Reset color palette, highlighter, and text background to defaults');
-  }, [resetSwatches, applyColorToSelected, applyTextBgColorToSelected, redraw, syncTextBackdrop, triggerToast]);
+    setHighlighterColor(DEFAULT_HIGHLIGHTER_COLOR);
+
+    triggerToast('Reset color palette and text background to defaults');
+  }, [resetSwatches, setHighlighterColor, applyColorToSelected, applyTextBgColorToSelected, redraw, syncTextBackdrop, triggerToast]);
 
   const handleOpenBookmarksShortcut = useCallback(() => {
     if (isPdf && pageLayouts.length > 0) {
@@ -2293,6 +2293,11 @@ export default function Whiteboard({
     triggerToast,
     toggleElementsShortcutLabel,
   ]);
+
+  const handleSelectColorRef = useRef<(color: string, index?: number) => void>(() => {});
+  const handleShortcutSelectColor = useCallback((color: string, index?: number) => {
+    handleSelectColorRef.current(color, index);
+  }, []);
 
   // ── Keyboard Shortcuts Listener Hook ──
   useKeyboardShortcuts({
@@ -2364,6 +2369,7 @@ export default function Whiteboard({
     onTriggerTextBgEyedropper: handleTriggerTextBgEyedropper,
     onSelectFilledTextTool: handleSelectFilledTextTool,
     onSelectSwatchIndex: setActiveSwatchIdx,
+    onSelectColor: handleShortcutSelectColor,
     onResetColors: handleResetColors,
     onOpenBookmarks: handleOpenBookmarksShortcut,
     elementsVisibleRef,
@@ -2372,17 +2378,19 @@ export default function Whiteboard({
   });
 
   const handleSelectColor = (color: string, index?: number) => {
-    if (typeof index === 'number') {
-      setActiveSwatchIdx(index);
-    } else {
-      const idx = swatches.findIndex(c => c.toLowerCase() === color.toLowerCase());
-      if (idx !== -1) setActiveSwatchIdx(idx);
-    }
+    const isOnlyHighlighterSelected =
+      selectedIndicesRef.current.length > 0 &&
+      selectedIndicesRef.current.every(idx => strokesRef.current[idx]?.type === 'highlighter');
+    const isEditingTextNow = Boolean(textInputRef.current && textInputRef.current.style.display !== 'none');
 
-    if (activeTool === 'highlighter') {
+    if (!isEditingTextNow && (isOnlyHighlighterSelected || (selectedIndicesRef.current.length === 0 && activeTool === 'highlighter'))) {
       setHighlighterColor(color);
-      highlighterColorRef.current = color;
-      saveStoredHighlighterColor(color);
+      if (typeof index === 'number') {
+        setActiveSwatchIdx(index);
+      } else {
+        const idx = swatches.findIndex(c => c.toLowerCase() === color.toLowerCase());
+        if (idx !== -1) setActiveSwatchIdx(idx);
+      }
       applyColorToSelected(color);
       return;
     }
@@ -2390,6 +2398,12 @@ export default function Whiteboard({
     setActiveColor(color);
     activeColorRef.current = color;
     textCurrentColorRef.current = color;
+    if (typeof index === 'number') {
+      setActiveSwatchIdx(index);
+    } else {
+      const idx = swatches.findIndex(c => c.toLowerCase() === color.toLowerCase());
+      if (idx !== -1) setActiveSwatchIdx(idx);
+    }
     if (textInputRef.current && textInputRef.current.style.display !== 'none') {
       textCurrentColorRef.current = color;
       const ta = textInputRef.current;
@@ -2419,6 +2433,7 @@ export default function Whiteboard({
       applyColorToSelected(color);
     }
   };
+  handleSelectColorRef.current = handleSelectColor;
 
   const handleOpenSwatchContextMenu = (idx: number, e: React.MouseEvent) => {
     e.preventDefault();
@@ -2466,7 +2481,7 @@ export default function Whiteboard({
     setSwatchMenuOpen(true);
   };
 
-  // Synchronize stroke size and font size when element selection changes
+  // Synchronize stroke size, highlighter size, and font size when element selection changes
   useEffect(() => {
     if (selectedIndices.length === 1) {
       const s = strokesRef.current[selectedIndices[0]];
@@ -2475,37 +2490,48 @@ export default function Whiteboard({
           const fs = (s as TextStroke).fontSize ?? (s.size * 6 + 10);
           setFontSize(fs);
         } else if (s.type === 'highlighter') {
-          setHighlighterSize(clampHighlighterSize(s.size));
+          setHighlighterSize(s.size);
+          if (s.color) setHighlighterColor(s.color);
         } else {
           setStrokeSize(s.size);
         }
       }
     }
-  }, [selectedIndices]);
-
-  const handleSwatchColorEdited = useCallback((prevColor: string, newColor: string) => {
-    if (activeColor?.toLowerCase() === prevColor?.toLowerCase()) {
-      setActiveColor(newColor);
-    }
-    if (highlighterColorRef.current?.toLowerCase() === prevColor?.toLowerCase()) {
-      setHighlighterColor(newColor);
-      highlighterColorRef.current = newColor;
-      saveStoredHighlighterColor(newColor);
-    }
-  }, [activeColor]);
+  }, [selectedIndices, setHighlighterSize, setHighlighterColor]);
 
   const handleChangeStrokeSize = (newSize: number) => {
-    if (isHighlighterContext) {
-      handleSetHighlighterSizePersisted(newSize);
-    } else {
-      setStrokeSize(newSize);
-    }
+    setStrokeSize(newSize);
     if (selectedIndicesRef.current.length > 0) {
-      const nonTextIndices = selectedIndicesRef.current.filter(idx => strokesRef.current[idx]?.type !== 'text');
+      const nonTextIndices = selectedIndicesRef.current.filter(
+        idx => strokesRef.current[idx]?.type !== 'text' && strokesRef.current[idx]?.type !== 'highlighter'
+      );
       if (nonTextIndices.length > 0) {
         const before = JSON.parse(JSON.stringify(strokesRef.current));
         nonTextIndices.forEach(idx => {
           strokesRef.current[idx].size = newSize;
+        });
+        undoStackRef.current.push({
+          type: 'clear',
+          strokes: before,
+        });
+        redoStackRef.current = [];
+        redraw();
+        persistStrokes();
+      }
+    }
+  };
+
+  const handleChangeHighlighterSize = (newSize: number) => {
+    const clamped = clampHighlighterSize(newSize);
+    setHighlighterSize(clamped);
+    if (selectedIndicesRef.current.length > 0) {
+      const hlIndices = selectedIndicesRef.current.filter(
+        idx => strokesRef.current[idx]?.type === 'highlighter'
+      );
+      if (hlIndices.length > 0) {
+        const before = JSON.parse(JSON.stringify(strokesRef.current));
+        hlIndices.forEach(idx => {
+          strokesRef.current[idx].size = clamped;
         });
         undoStackRef.current.push({
           type: 'clear',
@@ -2602,16 +2628,10 @@ export default function Whiteboard({
         onPointerMove={(e) => {
           const sp = getScreenPos(e);
           lastMouseWorldPosRef.current = screenToWorld(sp.x, sp.y);
-          if (activeTool === 'highlighter') {
-            setHighlighterCursor({ visible: true, x: sp.x, y: sp.y });
-          } else if (highlighterCursor.visible) {
-            setHighlighterCursor(prev => (prev.visible ? { ...prev, visible: false } : prev));
-          }
           handlePointerMove(e);
         }}
         onPointerLeave={() => {
           lastMouseWorldPosRef.current = null;
-          setHighlighterCursor(prev => (prev.visible ? { ...prev, visible: false } : prev));
           if (canvasRef.current && !isRotatingRef.current && !isResizingRef.current) {
             canvasRef.current.style.cursor = '';
           }
@@ -2736,12 +2756,12 @@ export default function Whiteboard({
         isFilledTextArmed={isFilledTextArmed}
         lastSelectedTextSubTool={lastSelectedTextSubTool}
         textBgColor={textBgColor}
-        highlighterColor={highlighterColor}
         textMenuOpen={textMenuOpen}
         setTextMenuOpen={setTextMenuOpen}
         textMenuRef={textMenuRef}
         onSelectTool={handleSelectTool}
         onSelectFilledTextTool={handleSelectFilledTextTool}
+        highlighterColor={highlighterColor}
         toolbarStyle={settings.toolbarStyle}
       />
 
@@ -2750,17 +2770,16 @@ export default function Whiteboard({
         uiVisible={uiVisible}
         isVideo={isVideo}
         swatches={swatches}
-        activeColor={isHighlighterContext ? highlighterColor : activeColor}
+        activeColor={activeColor}
         onSelectColor={handleSelectColor}
         onOpenSwatchContextMenu={handleOpenSwatchContextMenu}
         activeTool={activeTool}
         isEditingText={Boolean(textPos)}
-        strokeSize={isHighlighterContext ? highlighterSize : strokeSize}
-        strokeMin={isHighlighterContext ? MIN_HIGHLIGHTER_SIZE : 1}
-        strokeMax={isHighlighterContext ? MAX_HIGHLIGHTER_SIZE : 24}
-        strokeStep={isHighlighterContext ? HIGHLIGHTER_SIZE_STEP : 1}
-        strokeTitle={isHighlighterContext ? 'Highlighter Height' : 'Stroke Size'}
+        strokeSize={strokeSize}
         onChangeStrokeSize={handleChangeStrokeSize}
+        highlighterSize={highlighterSize}
+        onChangeHighlighterSize={handleChangeHighlighterSize}
+        highlighterColor={highlighterColor}
         fontSize={fontSize}
         onChangeFontSize={handleChangeFontSize}
         scaleState={scaleState}
@@ -2837,29 +2856,12 @@ export default function Whiteboard({
         viewportHeight={viewport.h}
       />
 
-      {/* Live Serifless Vertical Bar Cursor Overlay for Highlighter Tool */}
-      <HighlighterCursorOverlay
-        visible={activeTool === 'highlighter' && highlighterCursor.visible && !isAnyModalOpen}
-        x={highlighterCursor.x}
-        y={highlighterCursor.y}
-        size={highlighterSize}
-        scale={scaleState}
-        color={highlighterColor}
-        isDark={resolvedDark}
-      />
-
       {/* Zero-Latency Internal Canvas Color Sampler */}
       {samplingTarget && (
         <CanvasColorSampler
           canvasRef={canvasRef}
           resolvedDark={resolvedDark}
-          activeColor={
-            samplingTarget === 'background'
-              ? textBgColor
-              : samplerPrevToolRef.current === 'highlighter'
-              ? highlighterColor
-              : activeColor
-          }
+          activeColor={samplingTarget === 'background' ? textBgColor : activeColor}
           target={samplingTarget}
           onSampleColor={handleCommitSampledColor}
           onCancel={handleCancelSampleColor}
@@ -2876,7 +2878,8 @@ export default function Whiteboard({
         updateSwatchAtIndex={updateSwatchAtIndex}
         activeColor={activeColor}
         setActiveColor={setActiveColor}
-        onSwatchColorEdited={handleSwatchColorEdited}
+        highlighterColor={highlighterColor}
+        setHighlighterColor={setHighlighterColor}
         onResetColors={handleResetColors}
         shortcutPanelOpen={shortcutPanelOpen}
         onCloseShortcutPanel={closeShortcutPanel}

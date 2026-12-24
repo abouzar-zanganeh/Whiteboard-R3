@@ -1,5 +1,5 @@
 import { Stroke } from '../types';
-import { renderShape } from './renderer';
+import { renderShape, renderHighlighterLayer } from './renderer';
 
 export interface CompositeExportOptions {
   video: HTMLVideoElement;
@@ -46,10 +46,38 @@ export async function exportVideoFrameComposite({
       throw e;
     }
 
-    // 2. Render strokes over the video
+    // 2. Render strokes over the video with unified highlighter compositing
     ctx.save();
-    for (const s of strokes) {
-      renderShape(ctx, s, isDark);
+    const hasHighlighters = strokes.some(s => s && s.type === 'highlighter');
+    if (hasHighlighters) {
+      const baseStrokes: Stroke[] = [];
+      const hlStrokes: Stroke[] = [];
+      const topStrokes: Stroke[] = [];
+      for (const s of strokes) {
+        if (!s) continue;
+        if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
+          baseStrokes.push(s);
+        } else if (s.type === 'highlighter') {
+          hlStrokes.push(s);
+        } else {
+          topStrokes.push(s);
+        }
+      }
+      baseStrokes.forEach(s => renderShape(ctx, s, isDark));
+      const hlCanvas = document.createElement('canvas');
+      const composited = renderHighlighterLayer(ctx, hlCanvas, isDark, hlCtx => {
+        hlStrokes.forEach(s => renderShape(hlCtx, s, isDark, undefined, true));
+      });
+      if (!composited) {
+        hlStrokes.forEach(s => renderShape(ctx, s, isDark));
+      }
+      hlCanvas.width = 0;
+      hlCanvas.height = 0;
+      topStrokes.forEach(s => renderShape(ctx, s, isDark));
+    } else {
+      for (const s of strokes) {
+        renderShape(ctx, s, isDark);
+      }
     }
     ctx.restore();
 

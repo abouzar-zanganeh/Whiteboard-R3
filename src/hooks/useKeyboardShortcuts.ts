@@ -30,7 +30,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
 };
 
 export const loadSavedShortcuts = (): Shortcuts => {
-  const SHORTCUTS_VER = 'v5_defaults';
+  const SHORTCUTS_VER = 'v6_defaults';
   if (typeof window === 'undefined') return { ...DEFAULT_SHORTCUTS };
 
   try {
@@ -43,7 +43,7 @@ export const loadSavedShortcuts = (): Shortcuts => {
         const migrated: Shortcuts = {
           ...DEFAULT_SHORTCUTS,
           ...parsed,
-          highlighter: parsed.highlighter !== undefined ? parsed.highlighter : (DEFAULT_SHORTCUTS.highlighter || 'x'),
+          highlighter: parsed.highlighter || DEFAULT_SHORTCUTS.highlighter || 'x',
           redo: parsed.redo || DEFAULT_SHORTCUTS.redo || 'f',
           fullscreen: parsed.fullscreen || DEFAULT_SHORTCUTS.fullscreen || 'Shift+F',
           toggleElements: parsed.toggleElements !== undefined ? parsed.toggleElements : (DEFAULT_SHORTCUTS.toggleElements || 'Shift+E'),
@@ -283,6 +283,7 @@ export interface UseKeyboardShortcutsOptions {
   onTriggerTextBgEyedropper?: () => void;
   onSelectFilledTextTool?: (mode?: 'one-shot' | 'persistent') => void;
   onSelectSwatchIndex?: (index: number) => void;
+  onSelectColor?: (color: string, index?: number) => void;
   onResetColors?: () => void;
   onOpenBookmarks?: () => void;
   elementsVisibleRef?: React.RefObject<boolean>;
@@ -359,6 +360,7 @@ export function useKeyboardShortcuts({
   onTriggerTextBgEyedropper,
   onSelectFilledTextTool,
   onSelectSwatchIndex,
+  onSelectColor,
   onResetColors,
   onOpenBookmarks,
   elementsVisibleRef,
@@ -528,10 +530,14 @@ export function useKeyboardShortcuts({
         const idx = parseInt(e.code.replace('Digit', '')) - 1;
         if (idx >= 0 && idx < swatches.length) {
           const col = swatches[idx];
-          setActiveColor(col);
-          activeColorRef.current = col;
-          onSelectSwatchIndex?.(idx);
-          applyColorToSelected(col);
+          if (onSelectColor) {
+            onSelectColor(col, idx);
+          } else {
+            setActiveColor(col);
+            activeColorRef.current = col;
+            onSelectSwatchIndex?.(idx);
+            applyColorToSelected(col);
+          }
           triggerToast(`Switched color to ${col}`);
         }
         return;
@@ -973,6 +979,7 @@ export function useKeyboardShortcuts({
     isModalOpen,
     onTriggerEyedropper,
     onSelectSwatchIndex,
+    onSelectColor,
     onOpenBookmarks,
     onToggleElementsVisible,
     isVideo,

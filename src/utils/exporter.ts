@@ -1,6 +1,6 @@
 import { Stroke, TextStroke } from '../types';
 import { getBounds } from './geometry';
-import { renderShape } from './renderer';
+import { renderShape, renderHighlighterLayer } from './renderer';
 import { layoutMindMapTree, renderMindMapConnections, isMindMapNodeHidden } from './mindmap';
 
 export interface ExportConfig {
@@ -397,12 +397,43 @@ export function exportCanvas(config: ExportConfig): void {
   // Render mindmap curved connecting lines
   renderMindMapConnections(tempCtx, strokes, isLightBg);
 
-  strokes.forEach(s => {
-    if (!s._editing && !isMindMapNodeHidden(s, strokes)) {
-      const strokeToRender = adaptStrokeForExport(s, isLightBg);
-      renderShape(tempCtx, strokeToRender, !isLightBg);
+  const visibleStrokes = strokes
+    .filter(s => !s._editing && !isMindMapNodeHidden(s, strokes))
+    .map(s => adaptStrokeForExport(s, isLightBg));
+
+  const hasHighlighters = visibleStrokes.some(s => s.type === 'highlighter');
+  if (hasHighlighters) {
+    const baseStrokes: Stroke[] = [];
+    const hlStrokes: Stroke[] = [];
+    const topStrokes: Stroke[] = [];
+    visibleStrokes.forEach(s => {
+      if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
+        baseStrokes.push(s);
+      } else if (s.type === 'highlighter') {
+        hlStrokes.push(s);
+      } else {
+        topStrokes.push(s);
+      }
+    });
+
+    baseStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
+
+    const hlCanvas = document.createElement('canvas');
+    const composited = renderHighlighterLayer(tempCtx, hlCanvas, !isLightBg, hlCtx => {
+      hlStrokes.forEach(s => renderShape(hlCtx, s, !isLightBg, undefined, true));
+    });
+    if (!composited) {
+      hlStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
     }
-  });
+    hlCanvas.width = 0;
+    hlCanvas.height = 0;
+
+    topStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
+  } else {
+    visibleStrokes.forEach(s => {
+      renderShape(tempCtx, s, !isLightBg);
+    });
+  }
 
   tempCtx.restore();
 

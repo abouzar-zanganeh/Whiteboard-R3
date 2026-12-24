@@ -43,7 +43,7 @@ input[type="range"]::-moz-range-track {
 }
 
 .tool-highlighter {
-  cursor: none;
+  cursor: var(--highlighter-cursor, text);
 }
 
 .tool-text {

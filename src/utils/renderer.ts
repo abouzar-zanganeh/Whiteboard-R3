@@ -9,7 +9,7 @@ import {
 } from './geometry';
 import { renderMindMapNodeBox } from './mindmap';
 import { getEffectiveTextColor, getEffectiveCharColor, getEffectiveStrokeColor } from './textColor';
-import { HIGHLIGHTER_OPACITY } from './highlighter';
+import { getHighlighterRenderStyle } from './highlighter';
 
 export const imageCache = new Map<string, HTMLImageElement>();
 
@@ -171,7 +171,8 @@ export function renderShape(
   ctx: CanvasRenderingContext2D,
   s: Stroke,
   isDark: boolean = false,
-  onLoaded?: () => void
+  onLoaded?: () => void,
+  opaqueHighlighter: boolean = false
 ): void {
   const effectiveColor = getEffectiveStrokeColor(s.color, isDark);
   ctx.save();
@@ -225,6 +226,16 @@ export function renderShape(
       ctx.restore();
       return;
     }
+    const { alpha, compositeOperation } = getHighlighterRenderStyle(isDark);
+    if (!opaqueHighlighter) {
+      ctx.globalAlpha *= alpha;
+      ctx.globalCompositeOperation = compositeOperation;
+    }
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+
     const [p0x, p0y] = s.points[0];
     let isSingleDot = true;
     for (let i = 1; i < s.points.length; i++) {
@@ -234,34 +245,22 @@ export function renderShape(
       }
     }
 
-    ctx.strokeStyle = s.color;
-    ctx.fillStyle = s.color;
-    ctx.lineWidth = s.size;
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'round';
-    ctx.globalAlpha *= s.opacity ?? HIGHLIGHTER_OPACITY;
-    ctx.globalCompositeOperation = isDark ? 'source-over' : 'multiply';
-
     if (isSingleDot) {
-      const nibWidth = 3;
-      ctx.fillRect(p0x - nibWidth / 2, p0y - s.size / 2, nibWidth, s.size);
+      const stampW = Math.max(s.size * 0.25, 4);
+      ctx.fillRect(p0x - stampW / 2, p0y - s.size / 2, stampW, s.size);
       ctx.restore();
       return;
     }
 
     ctx.beginPath();
     ctx.moveTo(p0x, p0y);
-    if (s.points.length === 2) {
-      ctx.lineTo(s.points[1][0], s.points[1][1]);
-    } else {
-      for (let i = 1; i < s.points.length; i++) {
-        const mx = (s.points[i - 1][0] + s.points[i][0]) / 2;
-        const my = (s.points[i - 1][1] + s.points[i][1]) / 2;
-        ctx.quadraticCurveTo(s.points[i - 1][0], s.points[i - 1][1], mx, my);
-      }
-      const last = s.points[s.points.length - 1];
-      ctx.lineTo(last[0], last[1]);
+    for (let i = 1; i < s.points.length; i++) {
+      const mx = (s.points[i - 1][0] + s.points[i][0]) / 2;
+      const my = (s.points[i - 1][1] + s.points[i][1]) / 2;
+      ctx.quadraticCurveTo(s.points[i - 1][0], s.points[i - 1][1], mx, my);
     }
+    const lastPt = s.points[s.points.length - 1];
+    ctx.lineTo(lastPt[0], lastPt[1]);
     ctx.stroke();
   } else if (s.type === 'line') {
     ctx.beginPath();
@@ -398,6 +397,49 @@ export function renderShape(
     renderImage(ctx, s as ImageStroke, onLoaded);
   }
   ctx.restore();
+}
+
+/**
+ * Draws all highlighter strokes at full opacity onto a shared offscreen canvas
+ * matching targetCtx's pixel dimensions and world transform, then composites
+ * the layer once at highlighter opacity so overlaps stay uniform instead of
+ * compounding.
+ */
+export function renderHighlighterLayer(
+  targetCtx: CanvasRenderingContext2D,
+  offscreenCanvas: HTMLCanvasElement,
+  isDark: boolean,
+  drawOpaqueStrokes: (hlCtx: CanvasRenderingContext2D) => void
+): boolean {
+  const width = targetCtx.canvas.width;
+  const height = targetCtx.canvas.height;
+  if (width <= 0 || height <= 0) return false;
+
+  if (offscreenCanvas.width !== width || offscreenCanvas.height !== height) {
+    offscreenCanvas.width = width;
+    offscreenCanvas.height = height;
+  }
+
+  const hlCtx = offscreenCanvas.getContext('2d');
+  if (!hlCtx) return false;
+
+  hlCtx.save();
+  hlCtx.setTransform(1, 0, 0, 1, 0, 0);
+  hlCtx.clearRect(0, 0, width, height);
+  hlCtx.globalAlpha = 1;
+  hlCtx.globalCompositeOperation = 'source-over';
+  hlCtx.setTransform(targetCtx.getTransform());
+  drawOpaqueStrokes(hlCtx);
+  hlCtx.restore();
+
+  const { alpha, compositeOperation } = getHighlighterRenderStyle(isDark);
+  targetCtx.save();
+  targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+  targetCtx.globalAlpha *= alpha;
+  targetCtx.globalCompositeOperation = compositeOperation;
+  targetCtx.drawImage(offscreenCanvas, 0, 0);
+  targetCtx.restore();
+  return true;
 }
 
 export function drawSelectionBox(

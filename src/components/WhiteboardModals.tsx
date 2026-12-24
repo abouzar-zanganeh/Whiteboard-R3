@@ -17,7 +17,8 @@ export interface WhiteboardModalsProps {
   updateSwatchAtIndex: (index: number, newColor: string) => void;
   activeColor: string;
   setActiveColor: (color: string) => void;
-  onSwatchColorEdited?: (prevColor: string, newColor: string) => void;
+  highlighterColor?: string;
+  setHighlighterColor?: (color: string) => void;
   onResetColors?: () => void;
 
   // Shortcuts modal
@@ -102,7 +103,8 @@ export default function WhiteboardModals({
   updateSwatchAtIndex,
   activeColor,
   setActiveColor,
-  onSwatchColorEdited,
+  highlighterColor,
+  setHighlighterColor,
   onResetColors,
   shortcutPanelOpen,
   onCloseShortcutPanel,
@@ -268,10 +270,11 @@ export default function WhiteboardModals({
             const newColor = e.target.value.toUpperCase();
             const prevColor = swatches[menuTargetIdx];
             updateSwatchAtIndex(menuTargetIdx, newColor);
-            if (onSwatchColorEdited) {
-              onSwatchColorEdited(prevColor, newColor);
-            } else if (activeColor?.toLowerCase() === prevColor?.toLowerCase()) {
+            if (activeColor?.toLowerCase() === prevColor?.toLowerCase()) {
               setActiveColor(newColor);
+            }
+            if (highlighterColor && setHighlighterColor && highlighterColor.toLowerCase() === prevColor?.toLowerCase()) {
+              setHighlighterColor(newColor);
             }
           }
         }}

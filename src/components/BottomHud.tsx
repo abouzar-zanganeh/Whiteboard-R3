@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Undo2, Redo2, Trash2, Download, Minus, Plus, Type, ChevronDown } from 'lucide-react';
 import { Stroke, ToolType, ToolbarStyle } from '../types';
 import { PRESET_FONT_SIZES, getNextLargerFontSize, getNextSmallerFontSize } from '../utils/textColor';
+import { MIN_HIGHLIGHTER_SIZE, MAX_HIGHLIGHTER_SIZE, DEFAULT_HIGHLIGHTER_SIZE } from '../utils/highlighter';
 
 export interface BottomHudProps {
   uiVisible: boolean;
@@ -13,11 +14,10 @@ export interface BottomHudProps {
   activeTool?: ToolType;
   isEditingText?: boolean;
   strokeSize: number;
-  strokeMin?: number;
-  strokeMax?: number;
-  strokeStep?: number;
-  strokeTitle?: string;
   onChangeStrokeSize: (newSize: number) => void;
+  highlighterSize?: number;
+  onChangeHighlighterSize?: (newSize: number) => void;
+  highlighterColor?: string;
   fontSize: number;
   onChangeFontSize: (newSize: number) => void;
   scaleState: number;
@@ -41,11 +41,10 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   activeTool,
   isEditingText,
   strokeSize,
-  strokeMin = 1,
-  strokeMax = 24,
-  strokeStep = 1,
-  strokeTitle = 'Stroke Size',
   onChangeStrokeSize,
+  highlighterSize = DEFAULT_HIGHLIGHTER_SIZE,
+  onChangeHighlighterSize,
+  highlighterColor,
   fontSize,
   onChangeFontSize,
   scaleState,
@@ -110,6 +109,12 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   const hasSelectedStrokes = selectedIndices && selectedIndices.length > 0;
   const hasSelectedText = hasSelectedStrokes && selectedIndices.some(idx => strokes[idx]?.type === 'text');
   const hasSelectedNonText = hasSelectedStrokes && selectedIndices.some(idx => strokes[idx] && strokes[idx]?.type !== 'text');
+  const isOnlyHighlighterSelected =
+    hasSelectedStrokes && selectedIndices.every(idx => strokes[idx]?.type === 'highlighter');
+  const useHighlighterControls =
+    !isEditingText && (isOnlyHighlighterSelected || (!hasSelectedStrokes && activeTool === 'highlighter'));
+  const displayedActiveColor =
+    useHighlighterControls && highlighterColor ? highlighterColor : activeColor;
 
   const showFontSize = isEditingText || hasSelectedText || (!hasSelectedStrokes && (activeTool === 'text' || activeTool === 'mindmap'));
   const showStrokeSize = !isEditingText && (hasSelectedNonText || (!hasSelectedStrokes && activeTool !== 'text' && activeTool !== 'mindmap'));
@@ -141,7 +146,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           >
             <span
               className={`w-[20px] h-[20px] sm:w-[18px] sm:h-[18px] rounded-full border-2 transition-all ${
-                activeColor?.toLowerCase() === color?.toLowerCase()
+                displayedActiveColor?.toLowerCase() === color?.toLowerCase()
                   ? 'border-white dark:border-black ring-2 ring-orange-500 scale-110'
                   : 'border-transparent ring-1 ring-inset ring-black/15 dark:ring-white/15'
               }`}
@@ -230,19 +235,35 @@ export const BottomHud: React.FC<BottomHudProps> = ({
         <div className="w-[1px] h-6 bg-gray-200/80 dark:bg-[#333333] mx-0.5 sm:mx-1 shrink-0" />
       )}
 
-      {/* Stroke Width Slider for Drawing / Shapes */}
+      {/* Stroke Width / Highlighter Height Slider for Drawing / Shapes */}
       {showStrokeSize && (
         <div className="flex items-center gap-2 px-1 shrink-0">
-          <input
-            type="range"
-            min={strokeMin}
-            max={strokeMax}
-            step={strokeStep}
-            value={strokeSize}
-            onChange={e => onChangeStrokeSize(parseInt(e.target.value, 10))}
-            className="w-16 h-[4px] accent-orange-500 bg-gray-200/80 dark:bg-white/10 rounded-lg cursor-pointer outline-none"
-            title={strokeTitle}
-          />
+          {useHighlighterControls && onChangeHighlighterSize ? (
+            <>
+              <input
+                type="range"
+                min={MIN_HIGHLIGHTER_SIZE}
+                max={MAX_HIGHLIGHTER_SIZE}
+                value={highlighterSize}
+                onChange={e => onChangeHighlighterSize(parseInt(e.target.value, 10))}
+                className="w-16 h-[4px] accent-orange-500 bg-gray-200/80 dark:bg-white/10 rounded-lg cursor-pointer outline-none"
+                title="Highlighter Height (Shift + Scroll)"
+              />
+              <span className="text-[10px] font-mono font-semibold text-gray-600 dark:text-gray-400 w-7 text-right">
+                {highlighterSize}px
+              </span>
+            </>
+          ) : (
+            <input
+              type="range"
+              min="1"
+              max="24"
+              value={strokeSize}
+              onChange={e => onChangeStrokeSize(parseInt(e.target.value, 10))}
+              className="w-16 h-[4px] accent-orange-500 bg-gray-200/80 dark:bg-white/10 rounded-lg cursor-pointer outline-none"
+              title="Stroke Size"
+            />
+          )}
         </div>
       )}
 

@@ -1,7 +1,7 @@
 import { useEffect, useCallback, MutableRefObject, useRef } from 'react';
 import { Stroke, TextStroke, Bounds, MindMapAnimNode } from '../types';
 import { getBounds } from '../utils/geometry';
-import { renderShape, drawSelectionBox } from '../utils/renderer';
+import { renderShape, drawSelectionBox, renderHighlighterLayer } from '../utils/renderer';
 import { isLightBackgroundColor } from '../utils/textColor';
 import {
   layoutMindMapTree,
@@ -80,6 +80,7 @@ export function useCanvasRenderer({
   const redrawRafIdRef = useRef<number | null>(null);
   const pendingNeedsLayoutRef = useRef<boolean>(true);
   const hasDoneInitialLayoutRef = useRef<boolean>(false);
+  const highlighterCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const performRedraw = useCallback((options?: RedrawOptions) => {
     const canvas = canvasRef.current;
@@ -180,8 +181,10 @@ export function useCanvasRenderer({
     const vpMaxX = (viewport.w - panXRef.current) / scaleRef.current + vpMargin;
     const vpMaxY = (viewport.h - panYRef.current) / scaleRef.current + vpMargin;
 
-    // Render strokes with viewport culling and animation transforms
-    strokesRef.current.forEach((s, idx) => {
+    // Render strokes with viewport culling and animation transforms.
+    // When highlighters are present, draw them in a middle layer above images/masks
+    // and beneath ink/shapes/text so fast source-over blending keeps text crisp.
+    const renderStrokeEntry = (s: Stroke, idx: number) => {
       if (s._editing) return;
 
       const animNode = collapseAnimNodesRef?.current?.get((s as TextStroke).id || '');
@@ -264,7 +267,91 @@ export function useCanvasRenderer({
           }
         }
       }
-    });
+    };
+
+    const isActiveHighlighter = activeDrawingRef.current?.type === 'highlighter';
+    const hasHighlighters =
+      isActiveHighlighter || strokesRef.current.some(s => s && s.type === 'highlighter');
+    if (hasHighlighters) {
+      const baseIndices: number[] = [];
+      const hlIndices: number[] = [];
+      const topIndices: number[] = [];
+      strokesRef.current.forEach((s, idx) => {
+        if (!s) return;
+        if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
+          baseIndices.push(idx);
+        } else if (s.type === 'highlighter') {
+          hlIndices.push(idx);
+        } else {
+          topIndices.push(idx);
+        }
+      });
+      baseIndices.forEach(idx => renderStrokeEntry(strokesRef.current[idx], idx));
+
+      if (!highlighterCanvasRef.current) {
+        highlighterCanvasRef.current = document.createElement('canvas');
+      }
+      const visibleHlSelectedIndices: number[] = [];
+      const visibleHlEntries: Stroke[] = [];
+      hlIndices.forEach(idx => {
+        const s = strokesRef.current[idx];
+        if (!s || s._editing) return;
+        const isSelected = selectedIndicesRef.current.includes(idx);
+        if (!isSelected) {
+          const b = getBounds(s, ctx);
+          if (b && (b.x + b.w < vpMinX || b.x > vpMaxX || b.y + b.h < vpMinY || b.y > vpMaxY)) {
+            return;
+          }
+        }
+        let strokeToRender = s;
+        if (idx === flashingIdx && flashOn) {
+          strokeToRender = {
+            ...s,
+            color: '#3b82f6',
+            size: s.size + 4,
+          };
+        }
+        visibleHlEntries.push(strokeToRender);
+        if (isSelected) {
+          visibleHlSelectedIndices.push(idx);
+        }
+      });
+
+      const composited = renderHighlighterLayer(
+        ctx,
+        highlighterCanvasRef.current,
+        resolvedDarkRef.current,
+        hlCtx => {
+          visibleHlEntries.forEach(strokeToRender => {
+            renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+          });
+          if (isActiveHighlighter && activeDrawingRef.current) {
+            renderShape(hlCtx, activeDrawingRef.current, resolvedDarkRef.current, undefined, true);
+          }
+        }
+      );
+
+      if (!composited) {
+        visibleHlEntries.forEach(strokeToRender => {
+          renderShape(ctx, strokeToRender, resolvedDarkRef.current);
+        });
+        if (isActiveHighlighter && activeDrawingRef.current) {
+          renderShape(ctx, activeDrawingRef.current, resolvedDarkRef.current);
+        }
+      }
+
+      visibleHlSelectedIndices.forEach(idx => {
+        const s = strokesRef.current[idx];
+        const isDragging = isDraggingSelectionRef.current;
+        if (s && !(isDragging && s.groupId)) {
+          drawSelectionBox(ctx, s, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
+        }
+      });
+
+      topIndices.forEach(idx => renderStrokeEntry(strokesRef.current[idx], idx));
+    } else {
+      strokesRef.current.forEach(renderStrokeEntry);
+    }
 
     // Draw Mind Map drop target indicator during drag reparenting
     if (mmDropTargetIdRef.current) {
@@ -296,8 +383,8 @@ export function useCanvasRenderer({
       }
     }
 
-    // Render active drawing stroke
-    if (activeDrawingRef.current) {
+    // Render active drawing stroke (active highlighters are already composited inside the highlighter layer)
+    if (activeDrawingRef.current && activeDrawingRef.current.type !== 'highlighter') {
       const activeStroke = activeDrawingRef.current;
       renderShape(ctx, activeStroke, resolvedDarkRef.current);
 
@@ -397,12 +484,17 @@ export function useCanvasRenderer({
     performRedrawRef.current({ cameraOnly: !needsLayout });
   }, []);
 
-  // Cancel any pending coalesced redraw on unmount
+  // Cancel any pending coalesced redraw and release offscreen buffer on unmount
   useEffect(() => {
     return () => {
       if (redrawRafIdRef.current !== null) {
         cancelAnimationFrame(redrawRafIdRef.current);
         redrawRafIdRef.current = null;
+      }
+      if (highlighterCanvasRef.current) {
+        highlighterCanvasRef.current.width = 0;
+        highlighterCanvasRef.current.height = 0;
+        highlighterCanvasRef.current = null;
       }
     };
   }, []);
