@@ -18,6 +18,7 @@ import { useSettings } from '../hooks/useSettings';
 import { usePointerHandlers } from '../hooks/usePointerHandlers';
 import { useMarqueeSelection } from '../hooks/useMarqueeSelection';
 import { useGrouping } from '../hooks/useGrouping';
+import { useLayerOrder } from '../hooks/useLayerOrder';
 import { useClipboard } from '../hooks/useClipboard';
 import { useShapeResize } from '../hooks/useShapeResize';
 import { useShapeRotate } from '../hooks/useShapeRotate';
@@ -297,6 +298,25 @@ export default function Whiteboard({
     selectedIndicesRef,
     undoStackRef,
     redoStackRef,
+    updateSelection,
+    redraw: stableRedraw,
+    persistStrokes: () => persistStrokesRef.current(),
+    triggerToast: (msg: string) => triggerToast(msg),
+  });
+
+  // Layer ordering hook
+  const {
+    reorderSelection,
+    bringToFront,
+    bringForward,
+    sendBackward,
+    sendToBack,
+  } = useLayerOrder({
+    strokesRef,
+    selectedIndicesRef,
+    undoStackRef,
+    redoStackRef,
+    canvasRef,
     updateSelection,
     redraw: stableRedraw,
     persistStrokes: () => persistStrokesRef.current(),
@@ -2318,6 +2338,7 @@ export default function Whiteboard({
     doPaste,
     doGroup,
     doUngroup,
+    onReorderLayer: reorderSelection,
     doDuplicate,
     selectedIndicesRef,
     strokesRef,
@@ -2939,6 +2960,10 @@ export default function Whiteboard({
         onEditText={(idx) => openTextEdit(idx)}
         onGroup={doGroup}
         onUngroup={doUngroup}
+        onBringToFront={bringToFront}
+        onBringForward={bringForward}
+        onSendBackward={sendBackward}
+        onSendToBack={sendToBack}
         onCut={doCut}
         onCopy={doCopy}
         onPaste={(targetWorldPos) => {

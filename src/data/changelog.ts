@@ -13,11 +13,42 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.9.1';
-export const CURRENT_BUILD = 353;
-export const CURRENT_BUILD_NUMBER = 353;
+export const CURRENT_VERSION = '4.11.0';
+export const CURRENT_BUILD = 358;
+export const CURRENT_BUILD_NUMBER = 358;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.11.0',
+    build: 358,
+    date: '2026-12-24',
+    title: 'In-App Storage & Cache Cleanup Controls',
+    type: 'minor',
+    highlights: [
+      'Added Clear App Cache and Clear All Site Data controls under Settings -> General for quick development cache resets and full origin data wipes.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added a dedicated storage cleanup utility to clear Cache Storage, unregister Service Workers, wipe localStorage/sessionStorage, and delete IndexedDB databases with a blocked-connection timeout and keyval-store fallback.' },
+      { type: 'feature', description: 'Added a Storage & Cache section in Settings -> General with a one-click safe Clear App Cache button and an inline-confirmed destructive Clear All Site Data flow with automatic reload.' }
+    ]
+  },
+  {
+    version: '4.10.0',
+    build: 356,
+    date: '2026-12-24',
+    title: 'Layer Ordering Controls & Unified Z-Order',
+    type: 'minor',
+    highlights: [
+      'Added full stacking-order controls (Bring to Front, Bring Forward, Send Backward, Send to Back) via the right-click context menu and bracket shortcuts across all canvas elements, including pasted images.'
+    ],
+    changes: [
+      { type: 'feature', description: 'Added pure, overlap-aware, group-safe layer reordering with atomic undo/redo and automatic selection remapping.' },
+      { type: 'feature', description: 'Added an Order section to the context menu with live disabled states when selected elements are already at the front or back.' },
+      { type: 'feature', description: 'Added ], [, Shift+], and Shift+[ keyboard shortcuts for layer ordering (keeping Ctrl/Cmd+[ and Ctrl/Cmd+] for font sizing and preserving video A/B loop shortcuts).' },
+      { type: 'improvement', description: 'Unified rendering, hit-testing, and exports around strict array order with contiguous-run highlighter compositing and smart default insertion for newly drawn highlighters so pasted images and masks can layer freely above or below any element.' },
+      { type: 'fix', description: 'Updated the Shortcuts modal to remove the duplicate Ctrl+[ / Ctrl+] conflict and list all four layer-ordering shortcuts accurately.' }
+    ]
+  },
   {
     version: '4.9.1',
     build: 353,

@@ -1,3 +1,5 @@
+import type { Stroke } from '../types';
+
 export const DEFAULT_HIGHLIGHTER_COLOR = '#F59E0B';
 export const DEFAULT_HIGHLIGHTER_SIZE = 24;
 export const MIN_HIGHLIGHTER_SIZE = 8;
@@ -72,6 +74,26 @@ export function snapHighlighterPoint(
     return [current[0], start[1]];
   }
   return [start[0], current[1]];
+}
+
+/**
+ * Computes the default array insertion index for a newly drawn highlighter stroke
+ * so it appears above images, filled borderless masks, and existing highlighters
+ * while staying beneath ink, shapes, and text.
+ */
+export function getHighlighterInsertIndex(strokes: Stroke[]): number {
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    const s = strokes[i];
+    if (!s) continue;
+    if (
+      s.type === 'highlighter' ||
+      s.type === 'image' ||
+      (s.type === 'rect' && s.filled && s.noStroke)
+    ) {
+      return i + 1;
+    }
+  }
+  return 0;
 }
 
 export function loadStoredHighlighterColor(): string {

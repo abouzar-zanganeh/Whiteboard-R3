@@ -401,34 +401,35 @@ export function exportCanvas(config: ExportConfig): void {
     .filter(s => !s._editing && !isMindMapNodeHidden(s, strokes))
     .map(s => adaptStrokeForExport(s, isLightBg));
 
-  const hasHighlighters = visibleStrokes.some(s => s.type === 'highlighter');
+  const hasHighlighters = visibleStrokes.some(s => s && s.type === 'highlighter');
   if (hasHighlighters) {
-    const baseStrokes: Stroke[] = [];
-    const hlStrokes: Stroke[] = [];
-    const topStrokes: Stroke[] = [];
-    visibleStrokes.forEach(s => {
-      if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
-        baseStrokes.push(s);
-      } else if (s.type === 'highlighter') {
-        hlStrokes.push(s);
-      } else {
-        topStrokes.push(s);
-      }
-    });
-
-    baseStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
-
     const hlCanvas = document.createElement('canvas');
-    const composited = renderHighlighterLayer(tempCtx, hlCanvas, !isLightBg, hlCtx => {
-      hlStrokes.forEach(s => renderShape(hlCtx, s, !isLightBg, undefined, true));
-    });
-    if (!composited) {
-      hlStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
+    let hlRun: Stroke[] = [];
+
+    const flushHlRun = () => {
+      if (hlRun.length === 0) return;
+      const runToDraw = hlRun;
+      hlRun = [];
+      const composited = renderHighlighterLayer(tempCtx, hlCanvas, !isLightBg, hlCtx => {
+        runToDraw.forEach(s => renderShape(hlCtx, s, !isLightBg, undefined, true));
+      });
+      if (!composited) {
+        runToDraw.forEach(s => renderShape(tempCtx, s, !isLightBg));
+      }
+    };
+
+    for (const s of visibleStrokes) {
+      if (!s) continue;
+      if (s.type === 'highlighter') {
+        hlRun.push(s);
+      } else {
+        flushHlRun();
+        renderShape(tempCtx, s, !isLightBg);
+      }
     }
+    flushHlRun();
     hlCanvas.width = 0;
     hlCanvas.height = 0;
-
-    topStrokes.forEach(s => renderShape(tempCtx, s, !isLightBg));
   } else {
     visibleStrokes.forEach(s => {
       renderShape(tempCtx, s, !isLightBg);

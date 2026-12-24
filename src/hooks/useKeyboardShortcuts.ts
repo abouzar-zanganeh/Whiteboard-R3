@@ -6,6 +6,7 @@ import {
   createSiblingNode,
   getMindMapNavigation,
 } from '../utils/mindmap';
+import { LayerOrderAction } from '../utils/layerOrder';
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
   pen: 'a',
@@ -288,6 +289,7 @@ export interface UseKeyboardShortcutsOptions {
   onOpenBookmarks?: () => void;
   elementsVisibleRef?: React.RefObject<boolean>;
   onToggleElementsVisible?: () => void;
+  onReorderLayer?: (action: LayerOrderAction) => void;
 }
 
 export function useKeyboardShortcuts({
@@ -365,6 +367,7 @@ export function useKeyboardShortcuts({
   onOpenBookmarks,
   elementsVisibleRef,
   onToggleElementsVisible,
+  onReorderLayer,
 }: UseKeyboardShortcutsOptions) {
   const spaceHeldRef = useRef(false);
   const toolBeforeSpaceRef = useRef<ToolType | null>(null);
@@ -698,6 +701,29 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      // Layer ordering shortcuts: ] (Forward), [ (Backward), Shift+] (Front), Shift+[ (Back)
+      // Skipped on video tabs where BracketLeft/BracketRight control A/B loop markers.
+      if (
+        !isVideo &&
+        !e.altKey &&
+        !isDrawingRef.current &&
+        selectedIndicesRef.current.length > 0 &&
+        onReorderLayer
+      ) {
+        if (e.code === 'BracketRight' || englishKey === ']' || englishKey === '}') {
+          e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
+          onReorderLayer(e.shiftKey ? 'bring-to-front' : 'bring-forward');
+          return;
+        }
+        if (e.code === 'BracketLeft' || englishKey === '[' || englishKey === '{') {
+          e.preventDefault();
+          if (elementsHidden) { warnElementsHidden(); return; }
+          onReorderLayer(e.shiftKey ? 'send-to-back' : 'send-backward');
+          return;
+        }
+      }
+
       // Mind Map Canvas Keyboard Shortcuts (when 1 mindmap node is selected on canvas)
       if (
         !elementsHidden &&
@@ -982,6 +1008,7 @@ export function useKeyboardShortcuts({
     onSelectColor,
     onOpenBookmarks,
     onToggleElementsVisible,
+    onReorderLayer,
     isVideo,
   ]);
 }

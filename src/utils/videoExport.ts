@@ -50,30 +50,33 @@ export async function exportVideoFrameComposite({
     ctx.save();
     const hasHighlighters = strokes.some(s => s && s.type === 'highlighter');
     if (hasHighlighters) {
-      const baseStrokes: Stroke[] = [];
-      const hlStrokes: Stroke[] = [];
-      const topStrokes: Stroke[] = [];
+      const hlCanvas = document.createElement('canvas');
+      let hlRun: Stroke[] = [];
+
+      const flushHlRun = () => {
+        if (hlRun.length === 0) return;
+        const runToDraw = hlRun;
+        hlRun = [];
+        const composited = renderHighlighterLayer(ctx, hlCanvas, isDark, hlCtx => {
+          runToDraw.forEach(s => renderShape(hlCtx, s, isDark, undefined, true));
+        });
+        if (!composited) {
+          runToDraw.forEach(s => renderShape(ctx, s, isDark));
+        }
+      };
+
       for (const s of strokes) {
         if (!s) continue;
-        if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
-          baseStrokes.push(s);
-        } else if (s.type === 'highlighter') {
-          hlStrokes.push(s);
+        if (s.type === 'highlighter') {
+          hlRun.push(s);
         } else {
-          topStrokes.push(s);
+          flushHlRun();
+          renderShape(ctx, s, isDark);
         }
       }
-      baseStrokes.forEach(s => renderShape(ctx, s, isDark));
-      const hlCanvas = document.createElement('canvas');
-      const composited = renderHighlighterLayer(ctx, hlCanvas, isDark, hlCtx => {
-        hlStrokes.forEach(s => renderShape(hlCtx, s, isDark, undefined, true));
-      });
-      if (!composited) {
-        hlStrokes.forEach(s => renderShape(ctx, s, isDark));
-      }
+      flushHlRun();
       hlCanvas.width = 0;
       hlCanvas.height = 0;
-      topStrokes.forEach(s => renderShape(ctx, s, isDark));
     } else {
       for (const s of strokes) {
         renderShape(ctx, s, isDark);

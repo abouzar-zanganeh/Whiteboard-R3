@@ -27,6 +27,7 @@ import {
   DEFAULT_HIGHLIGHTER_COLOR,
   DEFAULT_HIGHLIGHTER_SIZE,
   snapHighlighterPoint,
+  getHighlighterInsertIndex,
 } from '../utils/highlighter';
 
 export interface UsePointerHandlersProps {
@@ -1452,9 +1453,9 @@ export function usePointerHandlers({
         activeDrawingRef.current = null;
         persistStrokes();
       } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter' && !middleButtonLineRef.current) {
-        strokesRef.current.push(activeDrawingRef.current);
-        const newIdx = strokesRef.current.length - 1;
-        undoStackRef.current.push({ type: 'add', idx: newIdx });
+        const insertIdx = getHighlighterInsertIndex(strokesRef.current);
+        strokesRef.current.splice(insertIdx, 0, activeDrawingRef.current);
+        undoStackRef.current.push({ type: 'add', idx: insertIdx });
         redoStackRef.current.length = 0;
         activeDrawingRef.current = null;
         persistStrokes();

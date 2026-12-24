@@ -484,7 +484,7 @@ export function hitTest(strokes: Stroke[], wx: number, wy: number, ctx2d?: Canva
 
   for (let i = strokes.length - 1; i >= 0; i--) {
     const s = strokes[i];
-    if (isMindMapNodeHidden(s, strokes, strokeMap)) continue;
+    if (!s || isMindMapNodeHidden(s, strokes, strokeMap)) continue;
     if (hitTestStroke(s, wx, wy, ctx2d)) {
       return i;
     }

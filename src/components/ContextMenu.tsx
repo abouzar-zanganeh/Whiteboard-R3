@@ -25,8 +25,13 @@ import {
   ZoomIn,
   Maximize,
   Minimize,
+  BringToFront,
+  SendToBack,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { Stroke, TableStroke, TextStroke } from '../types';
+import { canReorderSelection } from '../utils/layerOrder';
 
 export interface ContextMenuProps {
   pos: { x: number; y: number } | null;
@@ -36,6 +41,10 @@ export interface ContextMenuProps {
   onEditText: (index: number) => void;
   onGroup: () => void;
   onUngroup: () => void;
+  onBringToFront?: () => void;
+  onBringForward?: () => void;
+  onSendBackward?: () => void;
+  onSendToBack?: () => void;
   onCut: () => void;
   onCopy: () => void;
   onPaste: (worldPos?: { x: number; y: number }) => void;
@@ -76,6 +85,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onEditText,
   onGroup,
   onUngroup,
+  onBringToFront,
+  onBringForward,
+  onSendBackward,
+  onSendToBack,
   onCut,
   onCopy,
   onPaste,
@@ -172,6 +185,11 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const hasGroupable = selectedIndices.length >= 2;
   const hasUngroupable = selectedIndices.some((idx) => !!strokes[idx]?.groupId);
   const hasSelection = selectedIndices.length > 0;
+  const hasLayerOrderControls = !!(onBringToFront && onBringForward && onSendBackward && onSendToBack);
+  const canMoveFront = hasSelection && canReorderSelection(strokes, selectedIndices, 'bring-to-front');
+  const canMoveForward = hasSelection && canReorderSelection(strokes, selectedIndices, 'bring-forward');
+  const canMoveBackward = hasSelection && canReorderSelection(strokes, selectedIndices, 'send-backward');
+  const canMoveBack = hasSelection && canReorderSelection(strokes, selectedIndices, 'send-to-back');
 
   return (
     <>
@@ -629,6 +647,76 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 </div>
               </button>
             )}
+
+            <div className="my-1 h-[1px] bg-gray-200/80 dark:bg-[#333333]" />
+          </>
+        )}
+
+        {/* Layer Order */}
+        {hasLayerOrderControls && hasSelection && (
+          <>
+            <div className="px-2.5 py-1 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
+              Order
+            </div>
+            <button
+              disabled={!canMoveFront}
+              onClick={() => {
+                onBringToFront?.();
+                onClose();
+              }}
+              className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-orange-500/10 hover:text-orange-600 dark:hover:text-orange-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-700 dark:disabled:hover:text-gray-200 transition-colors font-medium text-left cursor-pointer disabled:cursor-not-allowed"
+            >
+              <div className="flex items-center gap-2">
+                <BringToFront className="w-3.5 h-3.5 text-orange-500" />
+                <span>Bring to Front</span>
+              </div>
+              <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">Shift+]</span>
+            </button>
+
+            <button
+              disabled={!canMoveForward}
+              onClick={() => {
+                onBringForward?.();
+                onClose();
+              }}
+              className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-orange-500/10 hover:text-orange-600 dark:hover:text-orange-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-700 dark:disabled:hover:text-gray-200 transition-colors font-medium text-left cursor-pointer disabled:cursor-not-allowed"
+            >
+              <div className="flex items-center gap-2">
+                <ArrowUp className="w-3.5 h-3.5 text-orange-500" />
+                <span>Bring Forward</span>
+              </div>
+              <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">]</span>
+            </button>
+
+            <button
+              disabled={!canMoveBackward}
+              onClick={() => {
+                onSendBackward?.();
+                onClose();
+              }}
+              className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-orange-500/10 hover:text-orange-600 dark:hover:text-orange-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-700 dark:disabled:hover:text-gray-200 transition-colors font-medium text-left cursor-pointer disabled:cursor-not-allowed"
+            >
+              <div className="flex items-center gap-2">
+                <ArrowDown className="w-3.5 h-3.5 text-orange-500" />
+                <span>Send Backward</span>
+              </div>
+              <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">[</span>
+            </button>
+
+            <button
+              disabled={!canMoveBack}
+              onClick={() => {
+                onSendToBack?.();
+                onClose();
+              }}
+              className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-orange-500/10 hover:text-orange-600 dark:hover:text-orange-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-700 dark:disabled:hover:text-gray-200 transition-colors font-medium text-left cursor-pointer disabled:cursor-not-allowed"
+            >
+              <div className="flex items-center gap-2">
+                <SendToBack className="w-3.5 h-3.5 text-orange-500" />
+                <span>Send to Back</span>
+              </div>
+              <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">Shift+[</span>
+            </button>
 
             <div className="my-1 h-[1px] bg-gray-200/80 dark:bg-[#333333]" />
           </>

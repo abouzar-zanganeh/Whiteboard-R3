@@ -420,14 +420,26 @@ export default function ShortcutsModal({
       {
         id: 'bring-to-front',
         name: 'Bring to Front',
-        keys: [modKey, ']'],
-        description: 'Elevate selected shapes above all other layers',
+        keys: [shiftKey, ']'],
+        description: 'Elevate selected elements above all other layers',
+      },
+      {
+        id: 'bring-forward',
+        name: 'Bring Forward',
+        keys: [']'],
+        description: 'Move selected elements above the next overlapping layer',
+      },
+      {
+        id: 'send-backward',
+        name: 'Send Backward',
+        keys: ['['],
+        description: 'Move selected elements behind the next overlapping layer',
       },
       {
         id: 'send-to-back',
         name: 'Send to Back',
-        keys: [modKey, '['],
-        description: 'Lower selected shapes behind all other layers',
+        keys: [shiftKey, '['],
+        description: 'Lower selected elements behind all other layers',
       },
       {
         id: 'group-objects',

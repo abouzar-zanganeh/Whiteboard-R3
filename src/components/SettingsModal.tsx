@@ -20,7 +20,11 @@ import {
   Layers,
   RefreshCw,
   ArrowUpCircle,
+  HardDrive,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
+import { clearAppCache, clearAllSiteData, reloadAppFresh } from '../utils/siteData';
 import { useSettings } from '../hooks/useSettings';
 import {
   TOOL_OPTIONS,
@@ -62,6 +66,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey || '');
   const [activeTab, setActiveTab] = useState<'general' | 'export' | 'mindmap' | 'ai'>('general');
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [clearingAction, setClearingAction] = useState<'cache' | 'all' | null>(null);
 
   const exportDefaults: ExportDefaults = settings.exportDefaults || {
     format: 'jpeg',
@@ -82,6 +88,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     setApiKeyInput(settings.geminiApiKey || '');
+    if (!isOpen) {
+      setConfirmClearAll(false);
+      setClearingAction(null);
+    }
   }, [settings.geminiApiKey, isOpen]);
 
   useEffect(() => {
@@ -112,6 +122,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setApiKeyInput('');
     if (onToast) {
       onToast('Preferences reset to defaults');
+    }
+  };
+
+  const handleClearAppCache = async () => {
+    if (clearingAction) return;
+    setClearingAction('cache');
+    try {
+      const res = await clearAppCache();
+      if (res.errors.length > 0 && onToast) {
+        onToast('Cache cleared with warnings — reloading…');
+      } else if (onToast) {
+        onToast('App cache cleared — reloading…');
+      }
+      window.setTimeout(() => reloadAppFresh(), 250);
+    } catch {
+      setClearingAction(null);
+      onToast?.('Failed to clear app cache');
+    }
+  };
+
+  const handleClearAllSiteData = async () => {
+    if (clearingAction) return;
+    setClearingAction('all');
+    try {
+      const res = await clearAllSiteData();
+      if (res.errors.length > 0 && onToast) {
+        onToast('Site data cleared with warnings — reloading…');
+      } else if (onToast) {
+        onToast('All site data cleared — reloading…');
+      }
+      window.setTimeout(() => reloadAppFresh(), 250);
+    } catch {
+      setClearingAction(null);
+      setConfirmClearAll(false);
+      onToast?.('Failed to clear site data');
     }
   };
 
@@ -481,6 +526,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : 'Automatic background check enabled'}
                   </span>
                 </div>
+              </div>
+
+              {/* Storage & Cache */}
+              <div className="pt-3 border-t border-gray-100 dark:border-white/5 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                    Storage & Cache
+                  </label>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    Clear cached app assets to load fresh builds, or wipe all local site data on this origin.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={clearingAction !== null}
+                    onClick={handleClearAppCache}
+                    className="flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 text-gray-800 dark:text-gray-200 font-semibold text-xs rounded-xl transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Deletes Cache Storage and unregisters Service Workers, then reloads. Keeps drawings, PDFs, videos, timers, and settings."
+                  >
+                    <HardDrive className={`w-3.5 h-3.5 text-orange-500 ${clearingAction === 'cache' ? 'animate-pulse' : ''}`} />
+                    <span>{clearingAction === 'cache' ? 'Clearing Cache…' : 'Clear App Cache'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={clearingAction !== null}
+                    onClick={() => setConfirmClearAll(true)}
+                    className="flex items-center justify-center gap-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20 font-semibold text-xs rounded-xl transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Clears Cache Storage, Service Workers, localStorage, sessionStorage, and IndexedDB, then reloads."
+                  >
+                    <Trash2 className={`w-3.5 h-3.5 ${clearingAction === 'all' ? 'animate-pulse' : ''}`} />
+                    <span>{clearingAction === 'all' ? 'Clearing Site Data…' : 'Clear All Site Data'}</span>
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-gray-400 dark:text-gray-500 leading-relaxed">
+                  <strong>Clear App Cache</strong> keeps your drawings, PDFs, videos, timers, and settings. Browser-level HTTP disk cache can only be cleared from DevTools or server headers.
+                </p>
+
+                {confirmClearAll && (
+                  <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 space-y-2.5 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+                      <div className="space-y-0.5">
+                        <div className="font-bold">Wipe all local site data?</div>
+                        <p className="text-[11px] text-red-600/90 dark:text-red-300/80">
+                          This permanently deletes all cached assets, Service Workers, preferences, whiteboard tabs, drawings, PDFs, videos, and timers stored in this browser, then reloads the app.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={clearingAction !== null}
+                        onClick={() => setConfirmClearAll(false)}
+                        className="px-3 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={clearingAction !== null}
+                        onClick={handleClearAllSiteData}
+                        className="px-3 py-1.5 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xs transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+                      >
+                        {clearingAction === 'all' ? 'Clearing…' : 'Wipe & Reload'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

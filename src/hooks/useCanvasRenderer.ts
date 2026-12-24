@@ -1,6 +1,7 @@
 import { useEffect, useCallback, MutableRefObject, useRef } from 'react';
 import { Stroke, TextStroke, Bounds, MindMapAnimNode } from '../types';
 import { getBounds } from '../utils/geometry';
+import { getHighlighterInsertIndex } from '../utils/highlighter';
 import { renderShape, drawSelectionBox, renderHighlighterLayer } from '../utils/renderer';
 import { isLightBackgroundColor } from '../utils/textColor';
 import {
@@ -273,82 +274,91 @@ export function useCanvasRenderer({
     const hasHighlighters =
       isActiveHighlighter || strokesRef.current.some(s => s && s.type === 'highlighter');
     if (hasHighlighters) {
-      const baseIndices: number[] = [];
-      const hlIndices: number[] = [];
-      const topIndices: number[] = [];
-      strokesRef.current.forEach((s, idx) => {
-        if (!s) return;
-        if (s.type === 'image' || (s.type === 'rect' && s.filled && s.noStroke)) {
-          baseIndices.push(idx);
-        } else if (s.type === 'highlighter') {
-          hlIndices.push(idx);
-        } else {
-          topIndices.push(idx);
-        }
-      });
-      baseIndices.forEach(idx => renderStrokeEntry(strokesRef.current[idx], idx));
-
       if (!highlighterCanvasRef.current) {
         highlighterCanvasRef.current = document.createElement('canvas');
       }
-      const visibleHlSelectedIndices: number[] = [];
-      const visibleHlEntries: Stroke[] = [];
-      hlIndices.forEach(idx => {
-        const s = strokesRef.current[idx];
-        if (!s || s._editing) return;
-        const isSelected = selectedIndicesRef.current.includes(idx);
-        if (!isSelected) {
-          const b = getBounds(s, ctx);
-          if (b && (b.x + b.w < vpMinX || b.x > vpMaxX || b.y + b.h < vpMinY || b.y > vpMaxY)) {
-            return;
-          }
-        }
-        let strokeToRender = s;
-        if (idx === flashingIdx && flashOn) {
-          strokeToRender = {
-            ...s,
-            color: '#3b82f6',
-            size: s.size + 4,
-          };
-        }
-        visibleHlEntries.push(strokeToRender);
-        if (isSelected) {
-          visibleHlSelectedIndices.push(idx);
-        }
-      });
+      const activeHlInsertIdx = isActiveHighlighter
+        ? getHighlighterInsertIndex(strokesRef.current)
+        : -1;
+      let activeHlQueued = false;
 
-      const composited = renderHighlighterLayer(
-        ctx,
-        highlighterCanvasRef.current,
-        resolvedDarkRef.current,
-        hlCtx => {
-          visibleHlEntries.forEach(strokeToRender => {
-            renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+      let hlEntries: Stroke[] = [];
+      let hlSelectedIndices: number[] = [];
+
+      const flushHighlighterRun = () => {
+        if (hlEntries.length === 0) return;
+        const entriesToDraw = hlEntries;
+        const selectedToDraw = hlSelectedIndices;
+        hlEntries = [];
+        hlSelectedIndices = [];
+
+        const composited = renderHighlighterLayer(
+          ctx,
+          highlighterCanvasRef.current!,
+          resolvedDarkRef.current,
+          hlCtx => {
+            entriesToDraw.forEach(strokeToRender => {
+              renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+            });
+          }
+        );
+
+        if (!composited) {
+          entriesToDraw.forEach(strokeToRender => {
+            renderShape(ctx, strokeToRender, resolvedDarkRef.current);
           });
-          if (isActiveHighlighter && activeDrawingRef.current) {
-            renderShape(hlCtx, activeDrawingRef.current, resolvedDarkRef.current, undefined, true);
-          }
         }
-      );
 
-      if (!composited) {
-        visibleHlEntries.forEach(strokeToRender => {
-          renderShape(ctx, strokeToRender, resolvedDarkRef.current);
+        selectedToDraw.forEach(selIdx => {
+          const selStroke = strokesRef.current[selIdx];
+          const isDragging = isDraggingSelectionRef.current;
+          if (selStroke && !(isDragging && selStroke.groupId)) {
+            drawSelectionBox(ctx, selStroke, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
+          }
         });
-        if (isActiveHighlighter && activeDrawingRef.current) {
-          renderShape(ctx, activeDrawingRef.current, resolvedDarkRef.current);
+      };
+
+      for (let idx = 0; idx < strokesRef.current.length; idx++) {
+        if (isActiveHighlighter && !activeHlQueued && idx === activeHlInsertIdx && activeDrawingRef.current) {
+          hlEntries.push(activeDrawingRef.current);
+          activeHlQueued = true;
+        }
+
+        const s = strokesRef.current[idx];
+        if (!s || s._editing) continue;
+
+        if (s.type === 'highlighter') {
+          const isSelected = selectedIndicesRef.current.includes(idx);
+          if (!isSelected) {
+            const b = getBounds(s, ctx);
+            if (b && (b.x + b.w < vpMinX || b.x > vpMaxX || b.y + b.h < vpMinY || b.y > vpMaxY)) {
+              continue;
+            }
+          }
+          let strokeToRender = s;
+          if (idx === flashingIdx && flashOn) {
+            strokeToRender = {
+              ...s,
+              color: '#3b82f6',
+              size: s.size + 4,
+            };
+          }
+          hlEntries.push(strokeToRender);
+          if (isSelected) {
+            hlSelectedIndices.push(idx);
+          }
+        } else {
+          flushHighlighterRun();
+          renderStrokeEntry(s, idx);
         }
       }
 
-      visibleHlSelectedIndices.forEach(idx => {
-        const s = strokesRef.current[idx];
-        const isDragging = isDraggingSelectionRef.current;
-        if (s && !(isDragging && s.groupId)) {
-          drawSelectionBox(ctx, s, scaleRef.current, ctx, selectedIndicesRef.current.length === 1);
-        }
-      });
+      if (isActiveHighlighter && !activeHlQueued && activeDrawingRef.current) {
+        hlEntries.push(activeDrawingRef.current);
+        activeHlQueued = true;
+      }
 
-      topIndices.forEach(idx => renderStrokeEntry(strokesRef.current[idx], idx));
+      flushHighlighterRun();
     } else {
       strokesRef.current.forEach(renderStrokeEntry);
     }
