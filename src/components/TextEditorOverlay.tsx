@@ -71,6 +71,7 @@ export const TextEditorOverlay: React.FC<TextEditorOverlayProps> = ({
         onBlur={onBlur}
         className="canvas-text-input absolute z-[110] bg-transparent border border-blue-500/40 rounded p-1 resize-none overflow-hidden whitespace-pre focus:outline-none hidden"
         style={{
+          display: 'none',
           boxSizing: 'border-box',
           lineHeight: 1.5,
           color: 'transparent',

@@ -2381,7 +2381,11 @@ export default function Whiteboard({
     const isOnlyHighlighterSelected =
       selectedIndicesRef.current.length > 0 &&
       selectedIndicesRef.current.every(idx => strokesRef.current[idx]?.type === 'highlighter');
-    const isEditingTextNow = Boolean(textInputRef.current && textInputRef.current.style.display !== 'none');
+    const isEditingTextNow = Boolean(
+      textPosRef.current &&
+      textInputRef.current &&
+      textInputRef.current.style.display !== 'none'
+    );
 
     if (!isEditingTextNow && (isOnlyHighlighterSelected || (selectedIndicesRef.current.length === 0 && activeTool === 'highlighter'))) {
       setHighlighterColor(color);
@@ -2404,7 +2408,7 @@ export default function Whiteboard({
       const idx = swatches.findIndex(c => c.toLowerCase() === color.toLowerCase());
       if (idx !== -1) setActiveSwatchIdx(idx);
     }
-    if (textInputRef.current && textInputRef.current.style.display !== 'none') {
+    if (isEditingTextNow && textInputRef.current) {
       textCurrentColorRef.current = color;
       const ta = textInputRef.current;
       const start = ta.selectionStart ?? 0;

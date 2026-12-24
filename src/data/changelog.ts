@@ -13,11 +13,25 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.9.0';
-export const CURRENT_BUILD = 351;
-export const CURRENT_BUILD_NUMBER = 351;
+export const CURRENT_VERSION = '4.9.1';
+export const CURRENT_BUILD = 353;
+export const CURRENT_BUILD_NUMBER = 353;
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '4.9.1',
+    build: 353,
+    date: '2026-12-24',
+    title: 'Fix Highlighter Color Swatch Selection',
+    type: 'patch',
+    highlights: [
+      'Fixed swatch clicks failing to change the active Highlighter color before the text editor had been opened.'
+    ],
+    changes: [
+      { type: 'fix', description: 'Initialized the hidden canvas text textarea with inline display: none so style.display checks accurately report when text editing is inactive on initial load.' },
+      { type: 'fix', description: 'Guarded handleSelectColor with textPosRef.current so clicking a color swatch or pressing Shift+1–6 reliably updates the Highlighter color.' }
+    ]
+  },
   {
     version: '4.9.0',
     build: 351,
