@@ -492,6 +492,106 @@ export function hitTest(strokes: Stroke[], wx: number, wy: number, ctx2d?: Canva
   return -1;
 }
 
+/**
+ * Exact slab-method intersection between line segment [p1, p2] and an axis-aligned bounding box.
+ * Handles zero-length segments (point-in-box) and axis-aligned segments safely.
+ */
+export function segmentIntersectsBounds(p1: Point, p2: Point, b: Bounds): boolean {
+  const minX = b.x;
+  const maxX = b.x + b.w;
+  const minY = b.y;
+  const maxY = b.y + b.h;
+
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-8) {
+    if (p1.x < minX || p1.x > maxX) return false;
+  } else {
+    const invDx = 1 / dx;
+    let t1 = (minX - p1.x) * invDx;
+    let t2 = (maxX - p1.x) * invDx;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dy) < 1e-8) {
+    if (p1.y < minY || p1.y > maxY) return false;
+  } else {
+    const invDy = 1 / dy;
+    let t1 = (minY - p1.y) * invDy;
+    let t2 = (maxY - p1.y) * invDy;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  return tMin <= tMax;
+}
+
+/**
+ * Tests whether line segment [p1, p2] intersects a stroke's padded oriented bounding box (OBB).
+ * Shares getLocalBounds as the single source of truth with hitTestStroke and hover previews.
+ */
+export function segmentIntersectsStroke(
+  s: Stroke,
+  p1: Point,
+  p2: Point,
+  ctx2d?: CanvasRenderingContext2D | null
+): boolean {
+  const lb = getLocalBounds(s, ctx2d);
+  if (!lb) return false;
+  const rot = isRotatableStroke(s) ? (s.rotation || 0) : 0;
+  if (!rot) {
+    return segmentIntersectsBounds(p1, p2, lb);
+  }
+  const center = getBoundsCenter(lb);
+  const lp1 = rotatePoint(p1, center, -rot);
+  const lp2 = rotatePoint(p2, center, -rot);
+  return segmentIntersectsBounds(lp1, lp2, lb);
+}
+
+/**
+ * Returns indices of all visible, non-editing strokes whose OBB intersects segment [p1, p2].
+ */
+export function getStrokesHitBySegment(
+  strokes: Stroke[],
+  p1: Point,
+  p2: Point,
+  ctx2d?: CanvasRenderingContext2D | null
+): number[] {
+  const strokeMap = new Map<string, TextStroke>();
+  strokes.forEach(s => {
+    if (s && s.type === 'text' && s.id && (s as TextStroke).isMindMap) {
+      strokeMap.set(s.id, s as TextStroke);
+    }
+  });
+
+  const hits: number[] = [];
+  for (let i = 0; i < strokes.length; i++) {
+    const s = strokes[i];
+    if (!s || s._editing || isMindMapNodeHidden(s, strokes, strokeMap)) continue;
+    if (segmentIntersectsStroke(s, p1, p2, ctx2d)) {
+      hits.push(i);
+    }
+  }
+  return hits;
+}
+
 export function boundsOverlap(b1: Bounds, b2: Bounds): boolean {
   return (
     b1.x < b2.x + b2.w &&

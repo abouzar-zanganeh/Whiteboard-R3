@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { set } from 'idb-keyval';
-import { Stroke, ToolType, Shortcuts, UndoRedoCommand, TextStroke, ClosedTab, ViewportState, Bounds, isColorCapableTool } from '../types';
+import { Stroke, ToolType, Shortcuts, UndoRedoCommand, TextStroke, ClosedTab, ViewportState, Bounds, Point, isColorCapableTool } from '../types';
 import { hitTest } from '../utils/geometry';
+import { EraserTrailPoint } from '../utils/renderer';
 import { convertTextToMindMapRoot, deleteMindMapNodeAndDescendants } from '../utils/mindmap';
 import { performQuickExport } from '../utils/exporter';
 import LeftToolbar from './LeftToolbar';
@@ -1265,6 +1266,36 @@ export default function Whiteboard({
   const floatingMindMapNodeIdRef = useRef<string | null>(activeMindMapStep?.nodeId || null);
   floatingMindMapNodeIdRef.current = activeMindMapStep?.nodeId || null;
 
+  // Canonical ephemeral eraser state (hover preview, two-phase pending deletions, drag trail)
+  const eraserHoverIdxRef = useRef<number | null>(null);
+  const eraserPendingDeleteRef = useRef<Set<number>>(new Set());
+  const eraserTrailRef = useRef<EraserTrailPoint[]>([]);
+  const isDragErasingRef = useRef<boolean>(false);
+  const eraserLastWorldPosRef = useRef<Point | null>(null);
+
+  const clearEraserState = useCallback(() => {
+    const hadVisualState =
+      eraserHoverIdxRef.current !== null ||
+      eraserPendingDeleteRef.current.size > 0 ||
+      eraserTrailRef.current.length > 0 ||
+      isDragErasingRef.current;
+    eraserHoverIdxRef.current = null;
+    eraserPendingDeleteRef.current.clear();
+    eraserTrailRef.current = [];
+    isDragErasingRef.current = false;
+    eraserLastWorldPosRef.current = null;
+    if (hadVisualState) {
+      stableRedrawRef.current({ cameraOnly: true });
+    }
+  }, []);
+
+  // Ensure eraser preview/pending state clears on any tool switch (including shortcuts/modals)
+  useEffect(() => {
+    if (activeTool !== 'eraser') {
+      clearEraserState();
+    }
+  }, [activeTool, clearEraserState]);
+
   // ── Canvas Renderer Hook (Viewport Culling & Redraw Loop) ──
   const { redraw, redrawNow } = useCanvasRenderer({
     canvasRef,
@@ -1294,6 +1325,9 @@ export default function Whiteboard({
     isPdf,
     isVideo,
     elementsVisibleRef,
+    eraserHoverIdxRef,
+    eraserPendingDeleteRef,
+    eraserTrailRef,
   });
 
   stableRedrawRef.current = redraw;
@@ -1314,6 +1348,9 @@ export default function Whiteboard({
     }
     if (textInputRef.current && textInputRef.current.style.display !== 'none') {
       forceBlurTextarea();
+    }
+    if (tool !== 'eraser') {
+      clearEraserState();
     }
     setActiveTool(tool);
     if (tool === 'rect' || tool === 'circle' || tool === 'arrow' || tool === 'line') {
@@ -1337,10 +1374,11 @@ export default function Whiteboard({
     if (mode === 'persistent') {
       setLastSelectedTextSubTool('filled');
     }
+    clearEraserState();
     setActiveTool('text');
     updateSelection([]);
     redraw();
-  }, [samplingTarget, updateSelection, redraw]);
+  }, [samplingTarget, updateSelection, redraw, clearEraserState]);
 
   // Re-sync active text editing backdrop when theme or text backdrop dependencies change
   useEffect(() => {
@@ -2132,6 +2170,11 @@ export default function Whiteboard({
     textBgColorRef,
     resolvedDarkRef,
     suppressNextClickRef,
+    eraserHoverIdxRef,
+    eraserPendingDeleteRef,
+    eraserTrailRef,
+    isDragErasingRef,
+    eraserLastWorldPosRef,
   });
 
   // ── Eyedropper / Color Sampler Actions (Internal Canvas Zero-Latency Sampler) ──
@@ -2459,6 +2502,8 @@ export default function Whiteboard({
     elementsVisibleRef,
     onToggleElementsVisible: handleToggleElementsVisible,
     isModalOpen: isAnyModalOpen,
+    isDragErasingRef,
+    onCancelDragErase: clearEraserState,
   });
 
   const handleSelectColor = (color: string, index?: number) => {
@@ -2720,6 +2765,10 @@ export default function Whiteboard({
         }}
         onPointerLeave={() => {
           lastMouseWorldPosRef.current = null;
+          if (!isDragErasingRef.current && eraserHoverIdxRef.current !== null) {
+            eraserHoverIdxRef.current = null;
+            redraw({ cameraOnly: true });
+          }
           if (canvasRef.current && !isRotatingRef.current && !isResizingRef.current) {
             canvasRef.current.style.cursor = '';
           }
@@ -2732,6 +2781,9 @@ export default function Whiteboard({
           if (longPressTimerRef.current) {
             clearTimeout(longPressTimerRef.current);
             longPressTimerRef.current = null;
+          }
+          if (isDragErasingRef.current || eraserHoverIdxRef.current !== null) {
+            clearEraserState();
           }
         }}
         onDragOver={(e) => {

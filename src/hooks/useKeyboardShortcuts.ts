@@ -290,6 +290,8 @@ export interface UseKeyboardShortcutsOptions {
   elementsVisibleRef?: React.RefObject<boolean>;
   onToggleElementsVisible?: () => void;
   onReorderLayer?: (action: LayerOrderAction) => void;
+  isDragErasingRef?: React.RefObject<boolean>;
+  onCancelDragErase?: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -368,6 +370,8 @@ export function useKeyboardShortcuts({
   elementsVisibleRef,
   onToggleElementsVisible,
   onReorderLayer,
+  isDragErasingRef,
+  onCancelDragErase,
 }: UseKeyboardShortcutsOptions) {
   const spaceHeldRef = useRef(false);
   const toolBeforeSpaceRef = useRef<ToolType | null>(null);
@@ -386,8 +390,13 @@ export function useKeyboardShortcuts({
 
       const englishKey = getEnglishKeyFromEvent(e);
 
-      // Escape: Exit clean canvas / distraction-free full-screen mode
+      // Escape: Cancel active drag-erase first, otherwise exit clean canvas / distraction-free mode
       if (e.key === 'Escape' || e.code === 'Escape') {
+        if (isDragErasingRef?.current && onCancelDragErase) {
+          e.preventDefault();
+          onCancelDragErase();
+          return;
+        }
         const toolbarsHidden = !uiVisibleRef.current;
         const videoHudHidden = isVideo && videoHudVisibleRef && !videoHudVisibleRef.current;
         if (toolbarsHidden || videoHudHidden) {
@@ -1009,6 +1018,7 @@ export function useKeyboardShortcuts({
     onOpenBookmarks,
     onToggleElementsVisible,
     onReorderLayer,
+    onCancelDragErase,
     isVideo,
   ]);
 }

@@ -506,3 +506,85 @@ export function drawSelectionBox(
   });
   ctx.restore();
 }
+
+export interface EraserTrailPoint {
+  x: number;
+  y: number;
+  t: number;
+}
+
+export const ERASER_TRAIL_MAX_AGE_MS = 260;
+
+/**
+ * Draws a dashed destructive-red oriented bounding box for the eraser tool's
+ * hover preview or pending-deletion state, sharing getLocalBounds and SELECTION_PAD
+ * with drawSelectionBox as the single source of truth.
+ */
+export function drawEraserHoverBox(
+  ctx: CanvasRenderingContext2D,
+  s: Stroke,
+  scale: number,
+  ctx2dForBounds?: CanvasRenderingContext2D | null,
+  isPendingDelete = false
+): void {
+  const b = getLocalBounds(s, ctx2dForBounds);
+  if (!b) return;
+  const pad = SELECTION_PAD;
+  ctx.save();
+  if (isRotatableStroke(s) && s.rotation) {
+    const center = getBoundsCenter(b);
+    ctx.translate(center.x, center.y);
+    ctx.rotate(s.rotation);
+    ctx.translate(-center.x, -center.y);
+  }
+
+  ctx.fillStyle = isPendingDelete
+    ? 'rgba(239, 68, 68, 0.12)'
+    : 'rgba(239, 68, 68, 0.06)';
+  ctx.fillRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
+
+  ctx.strokeStyle = isPendingDelete
+    ? 'rgba(239, 68, 68, 0.85)'
+    : 'rgba(239, 68, 68, 0.72)';
+  ctx.lineWidth = (isPendingDelete ? 1.75 : 1.5) / scale;
+  ctx.setLineDash([5 / scale, 3 / scale]);
+  ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/**
+ * Draws a soft, fading tapered ribbon along the active eraser drag path in world coordinates.
+ */
+export function drawEraserTrail(
+  ctx: CanvasRenderingContext2D,
+  points: EraserTrailPoint[],
+  scale: number,
+  now: number,
+  maxAgeMs = ERASER_TRAIL_MAX_AGE_MS
+): void {
+  if (points.length < 2) return;
+  const invScale = 1 / Math.max(scale || 1, 0.01);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    const age = now - curr.t;
+    if (age >= maxAgeMs) continue;
+    const life = Math.max(0, 1 - age / maxAgeMs);
+    const alpha = life * 0.42;
+    const width = (2.5 + life * 6.5) * invScale;
+
+    ctx.strokeStyle = `rgba(239, 68, 68, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(curr.x, curr.y);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}

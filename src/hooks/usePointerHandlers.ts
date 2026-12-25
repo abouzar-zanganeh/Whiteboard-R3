@@ -11,6 +11,7 @@ import {
   strokeOverlapsBounds,
   isRotatableStroke,
   autoGroupStroke,
+  getStrokesHitBySegment,
 } from '../utils/geometry';
 import { getStoredSettings, normalizePenDotIdleTimeout } from '../utils/settings';
 import {
@@ -30,6 +31,7 @@ import {
   getHighlighterInsertIndex,
 } from '../utils/highlighter';
 import { resolvePenStrokeColor } from '../utils/penCursor';
+import { EraserTrailPoint, ERASER_TRAIL_MAX_AGE_MS } from '../utils/renderer';
 
 export interface UsePointerHandlersProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -156,6 +158,12 @@ export interface UsePointerHandlersProps {
   textBgColorRef?: React.MutableRefObject<string>;
   resolvedDarkRef?: React.MutableRefObject<boolean>;
   suppressNextClickRef?: React.MutableRefObject<boolean>;
+  // Eraser hover preview & drag-erase state
+  eraserHoverIdxRef?: React.MutableRefObject<number | null>;
+  eraserPendingDeleteRef?: React.MutableRefObject<Set<number>>;
+  eraserTrailRef?: React.MutableRefObject<EraserTrailPoint[]>;
+  isDragErasingRef?: React.MutableRefObject<boolean>;
+  eraserLastWorldPosRef?: React.MutableRefObject<Point | null>;
 }
 
 export function usePointerHandlers({
@@ -256,6 +264,11 @@ export function usePointerHandlers({
   textBgColorRef,
   resolvedDarkRef,
   suppressNextClickRef,
+  eraserHoverIdxRef,
+  eraserPendingDeleteRef,
+  eraserTrailRef,
+  isDragErasingRef,
+  eraserLastWorldPosRef,
 }: UsePointerHandlersProps) {
 
   const boardSnapshotBeforeDragRef = useRef<Stroke[] | null>(null);
@@ -564,29 +577,10 @@ export function usePointerHandlers({
     const sp = getScreenPos(e);
     const wp = screenToWorld(sp.x, sp.y);
 
-    if (activeTool === 'eraser') {
-      const hit = hitTest(strokesRef.current, wp.x, wp.y, canvas.getContext('2d'));
-      if (hit !== -1) {
-        const originalStrokes = JSON.parse(JSON.stringify(strokesRef.current));
-        strokesRef.current.splice(hit, 1);
-        undoStackRef.current.push({ type: 'clear', strokes: originalStrokes });
-        redoStackRef.current = [];
-
-        if (selectedIdxRef.current === hit) {
-          selectedIdxRef.current = -1;
-          setSelectedIdx(-1);
-        } else if (selectedIdxRef.current > hit) {
-          selectedIdxRef.current -= 1;
-          setSelectedIdx(selectedIdxRef.current);
-        }
-
-        redraw();
-        persistStrokes();
-      }
-      return;
-    }
-
     if (spaceHeldRef.current || activeTool === 'pan') {
+      if (eraserHoverIdxRef && eraserHoverIdxRef.current !== null) {
+        eraserHoverIdxRef.current = null;
+      }
       cancelViewportAnimations?.();
       if (panAnimRafIdRef.current) {
         cancelAnimationFrame(panAnimRafIdRef.current);
@@ -610,6 +604,44 @@ export function usePointerHandlers({
       panDownScreenYRef.current = sp.y;
       panWasDragRef.current = false;
       canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (activeTool === 'eraser') {
+      if (e.button === 2) return;
+      const ctx = canvas.getContext('2d');
+      const hit = hitTest(strokesRef.current, wp.x, wp.y, ctx);
+
+      if (eraserPendingDeleteRef && isDragErasingRef && eraserLastWorldPosRef && eraserTrailRef) {
+        isDragErasingRef.current = true;
+        eraserLastWorldPosRef.current = wp;
+        eraserPendingDeleteRef.current.clear();
+        if (eraserHoverIdxRef) eraserHoverIdxRef.current = null;
+        if (hit !== -1) {
+          eraserPendingDeleteRef.current.add(hit);
+        }
+        eraserTrailRef.current = [{ x: wp.x, y: wp.y, t: performance.now() }];
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic events without an active pointer ID
+        }
+        redraw({ cameraOnly: true });
+        return;
+      }
+
+      if (hit !== -1) {
+        const originalStrokes = JSON.parse(JSON.stringify(strokesRef.current));
+        strokesRef.current.splice(hit, 1);
+        undoStackRef.current.push({ type: 'clear', strokes: originalStrokes });
+        redoStackRef.current = [];
+        const remapped = selectedIndicesRef.current
+          .filter(i => i !== hit)
+          .map(i => (i > hit ? i - 1 : i));
+        updateSelection(remapped);
+        redraw();
+        persistStrokes();
+      }
       return;
     }
 
@@ -881,6 +913,46 @@ export function usePointerHandlers({
         zoomMarqueeBoundsRef.current = { x: x0, y: y0, w: w0, h: h0 };
         setZoomMarqueeBounds(zoomMarqueeBoundsRef.current);
         redraw();
+      }
+      return;
+    }
+
+    if (activeTool === 'eraser') {
+      const ctx = canvas.getContext('2d');
+      if (isDragErasingRef?.current && eraserPendingDeleteRef && eraserLastWorldPosRef) {
+        const prev = eraserLastWorldPosRef.current || wp;
+        const hits = getStrokesHitBySegment(strokesRef.current, prev, wp, ctx);
+        hits.forEach(idx => eraserPendingDeleteRef.current.add(idx));
+        eraserLastWorldPosRef.current = wp;
+
+        if (eraserTrailRef) {
+          const now = performance.now();
+          const pts = eraserTrailRef.current.filter(pt => now - pt.t < ERASER_TRAIL_MAX_AGE_MS);
+          const lastPt = pts[pts.length - 1];
+          const minDistWorld = 1.5 / Math.max(scaleRef.current || 1, 0.25);
+          if (!lastPt || Math.hypot(wp.x - lastPt.x, wp.y - lastPt.y) >= minDistWorld) {
+            pts.push({ x: wp.x, y: wp.y, t: now });
+          }
+          eraserTrailRef.current = pts;
+        }
+        redraw({ cameraOnly: true });
+        return;
+      }
+
+      if (eraserHoverIdxRef) {
+        if (spaceHeldRef.current) {
+          if (eraserHoverIdxRef.current !== null) {
+            eraserHoverIdxRef.current = null;
+            redraw({ cameraOnly: true });
+          }
+        } else {
+          const hit = hitTest(strokesRef.current, wp.x, wp.y, ctx);
+          const nextHover = hit !== -1 ? hit : null;
+          if (eraserHoverIdxRef.current !== nextHover) {
+            eraserHoverIdxRef.current = nextHover;
+            redraw({ cameraOnly: true });
+          }
+        }
       }
       return;
     }
@@ -1160,6 +1232,62 @@ export function usePointerHandlers({
         textInputRef.current.focus({ preventScroll: true });
       }
       redraw();
+      return;
+    }
+
+    if (isDragErasingRef?.current && eraserPendingDeleteRef) {
+      isDragErasingRef.current = false;
+      if (eraserLastWorldPosRef) eraserLastWorldPosRef.current = null;
+
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore if pointer capture is already released
+      }
+
+      const toDelete = new Set(eraserPendingDeleteRef.current);
+      eraserPendingDeleteRef.current.clear();
+
+      const sp = getScreenPos(e);
+      const wp = screenToWorld(sp.x, sp.y);
+      const ctx = canvas.getContext('2d');
+
+      if (toDelete.size > 0) {
+        const originalStrokes = JSON.parse(JSON.stringify(strokesRef.current));
+        const surviving = strokesRef.current.filter((_, idx) => !toDelete.has(idx));
+
+        // Remap surviving selected indices after deletions
+        const nextSelected: number[] = [];
+        let removedCount = 0;
+        const selectedSet = new Set(selectedIndicesRef.current);
+        for (let i = 0; i < strokesRef.current.length; i++) {
+          if (toDelete.has(i)) {
+            removedCount++;
+          } else if (selectedSet.has(i)) {
+            nextSelected.push(i - removedCount);
+          }
+        }
+
+        strokesRef.current = surviving;
+        undoStackRef.current.push({ type: 'clear', strokes: originalStrokes });
+        redoStackRef.current = [];
+        updateSelection(nextSelected);
+
+        if (eraserHoverIdxRef && activeTool === 'eraser' && !spaceHeldRef.current) {
+          const nextHit = hitTest(strokesRef.current, wp.x, wp.y, ctx);
+          eraserHoverIdxRef.current = nextHit !== -1 ? nextHit : null;
+        }
+        redraw();
+        persistStrokes();
+      } else {
+        if (eraserHoverIdxRef && activeTool === 'eraser' && !spaceHeldRef.current) {
+          const nextHit = hitTest(strokesRef.current, wp.x, wp.y, ctx);
+          eraserHoverIdxRef.current = nextHit !== -1 ? nextHit : null;
+        }
+        redraw({ cameraOnly: true });
+      }
       return;
     }
 

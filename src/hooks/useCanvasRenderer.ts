@@ -2,7 +2,15 @@ import { useEffect, useCallback, MutableRefObject, useRef } from 'react';
 import { Stroke, TextStroke, Bounds, MindMapAnimNode } from '../types';
 import { getBounds } from '../utils/geometry';
 import { getHighlighterInsertIndex } from '../utils/highlighter';
-import { renderShape, drawSelectionBox, renderHighlighterLayer } from '../utils/renderer';
+import {
+  renderShape,
+  drawSelectionBox,
+  renderHighlighterLayer,
+  drawEraserHoverBox,
+  drawEraserTrail,
+  EraserTrailPoint,
+  ERASER_TRAIL_MAX_AGE_MS,
+} from '../utils/renderer';
 import { isLightBackgroundColor } from '../utils/textColor';
 import {
   layoutMindMapTree,
@@ -40,6 +48,9 @@ export interface UseCanvasRendererOptions {
   isPdf?: boolean;
   isVideo?: boolean;
   elementsVisibleRef?: MutableRefObject<boolean>;
+  eraserHoverIdxRef?: MutableRefObject<number | null>;
+  eraserPendingDeleteRef?: MutableRefObject<Set<number>>;
+  eraserTrailRef?: MutableRefObject<EraserTrailPoint[]>;
 }
 
 export interface RedrawOptions {
@@ -74,11 +85,15 @@ export function useCanvasRenderer({
   isPdf,
   isVideo,
   elementsVisibleRef,
+  eraserHoverIdxRef,
+  eraserPendingDeleteRef,
+  eraserTrailRef,
 }: UseCanvasRendererOptions) {
   const repositionTextareaRef = useRef(repositionTextarea);
   repositionTextareaRef.current = repositionTextarea;
   const floatingAnimRafRef = useRef<number | null>(null);
   const redrawRafIdRef = useRef<number | null>(null);
+  const eraserTrailRafIdRef = useRef<number | null>(null);
   const pendingNeedsLayoutRef = useRef<boolean>(true);
   const hasDoneInitialLayoutRef = useRef<boolean>(false);
   const highlighterCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -219,6 +234,8 @@ export function useCanvasRenderer({
         s.type === 'text' &&
         (s as TextStroke).id === floatingMindMapNodeIdRef.current;
 
+      const isPendingDelete = Boolean(eraserPendingDeleteRef?.current.has(idx));
+
       if (animNode) {
         ctx.save();
         const box = getMindMapNodeBox(s as TextStroke, ctx);
@@ -227,7 +244,7 @@ export function useCanvasRenderer({
         ctx.translate(cx, cy);
         ctx.scale(animNode.scale, animNode.scale);
         ctx.translate(-cx, -cy);
-        ctx.globalAlpha *= animNode.opacity;
+        ctx.globalAlpha *= animNode.opacity * (isPendingDelete ? 0.28 : 1);
 
         renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
           redraw();
@@ -245,6 +262,7 @@ export function useCanvasRenderer({
         const floatY = Math.sin(Date.now() / 320) * 4.5;
         ctx.save();
         ctx.translate(0, floatY);
+        if (isPendingDelete) ctx.globalAlpha *= 0.28;
 
         renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
           redraw();
@@ -258,9 +276,18 @@ export function useCanvasRenderer({
         }
         ctx.restore();
       } else {
-        renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
-          redraw();
-        });
+        if (isPendingDelete) {
+          ctx.save();
+          ctx.globalAlpha *= 0.28;
+          renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
+            redraw();
+          });
+          ctx.restore();
+        } else {
+          renderShape(ctx, strokeToRender, resolvedDarkRef.current, () => {
+            redraw();
+          });
+        }
         if (selectedIndicesRef.current.includes(idx)) {
           const isDragging = isDraggingSelectionRef.current;
           if (!(isDragging && s.groupId)) {
@@ -282,7 +309,7 @@ export function useCanvasRenderer({
         : -1;
       let activeHlQueued = false;
 
-      let hlEntries: Stroke[] = [];
+      let hlEntries: { stroke: Stroke; dimmed: boolean }[] = [];
       let hlSelectedIndices: number[] = [];
 
       const flushHighlighterRun = () => {
@@ -297,15 +324,29 @@ export function useCanvasRenderer({
           highlighterCanvasRef.current!,
           resolvedDarkRef.current,
           hlCtx => {
-            entriesToDraw.forEach(strokeToRender => {
-              renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+            entriesToDraw.forEach(({ stroke: strokeToRender, dimmed }) => {
+              if (dimmed) {
+                hlCtx.save();
+                hlCtx.globalAlpha *= 0.28;
+                renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+                hlCtx.restore();
+              } else {
+                renderShape(hlCtx, strokeToRender, resolvedDarkRef.current, undefined, true);
+              }
             });
           }
         );
 
         if (!composited) {
-          entriesToDraw.forEach(strokeToRender => {
-            renderShape(ctx, strokeToRender, resolvedDarkRef.current);
+          entriesToDraw.forEach(({ stroke: strokeToRender, dimmed }) => {
+            if (dimmed) {
+              ctx.save();
+              ctx.globalAlpha *= 0.28;
+              renderShape(ctx, strokeToRender, resolvedDarkRef.current);
+              ctx.restore();
+            } else {
+              renderShape(ctx, strokeToRender, resolvedDarkRef.current);
+            }
           });
         }
 
@@ -320,7 +361,7 @@ export function useCanvasRenderer({
 
       for (let idx = 0; idx < strokesRef.current.length; idx++) {
         if (isActiveHighlighter && !activeHlQueued && idx === activeHlInsertIdx && activeDrawingRef.current) {
-          hlEntries.push(activeDrawingRef.current);
+          hlEntries.push({ stroke: activeDrawingRef.current, dimmed: false });
           activeHlQueued = true;
         }
 
@@ -329,7 +370,8 @@ export function useCanvasRenderer({
 
         if (s.type === 'highlighter') {
           const isSelected = selectedIndicesRef.current.includes(idx);
-          if (!isSelected) {
+          const isPendingDelete = Boolean(eraserPendingDeleteRef?.current.has(idx));
+          if (!isSelected && !isPendingDelete) {
             const b = getBounds(s, ctx);
             if (b && (b.x + b.w < vpMinX || b.x > vpMaxX || b.y + b.h < vpMinY || b.y > vpMaxY)) {
               continue;
@@ -343,7 +385,7 @@ export function useCanvasRenderer({
               size: s.size + 4,
             };
           }
-          hlEntries.push(strokeToRender);
+          hlEntries.push({ stroke: strokeToRender, dimmed: isPendingDelete });
           if (isSelected) {
             hlSelectedIndices.push(idx);
           }
@@ -354,7 +396,7 @@ export function useCanvasRenderer({
       }
 
       if (isActiveHighlighter && !activeHlQueued && activeDrawingRef.current) {
-        hlEntries.push(activeDrawingRef.current);
+        hlEntries.push({ stroke: activeDrawingRef.current, dimmed: false });
         activeHlQueued = true;
       }
 
@@ -425,6 +467,43 @@ export function useCanvasRenderer({
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Draw eraser destructive bounding-box overlays above strokes so targets stay clearly visible
+    const pendingDeleteSet = eraserPendingDeleteRef?.current;
+    if (pendingDeleteSet && pendingDeleteSet.size > 0) {
+      pendingDeleteSet.forEach(idx => {
+        const s = strokesRef.current[idx];
+        if (s && !s._editing) {
+          drawEraserHoverBox(ctx, s, scaleRef.current, ctx, true);
+        }
+      });
+    } else if (eraserHoverIdxRef?.current !== null && eraserHoverIdxRef?.current !== undefined) {
+      const hoveredStroke = strokesRef.current[eraserHoverIdxRef.current];
+      if (hoveredStroke && !hoveredStroke._editing) {
+        drawEraserHoverBox(ctx, hoveredStroke, scaleRef.current, ctx, false);
+      }
+    }
+
+    // Draw fading drag-eraser trail ribbon and schedule fade frames until fully expired
+    if (eraserTrailRef && eraserTrailRef.current.length > 0) {
+      const now = performance.now();
+      const kept = eraserTrailRef.current.filter(pt => now - pt.t < ERASER_TRAIL_MAX_AGE_MS);
+      eraserTrailRef.current = kept;
+      if (kept.length > 1) {
+        drawEraserTrail(ctx, kept, scaleRef.current, now, ERASER_TRAIL_MAX_AGE_MS);
+      }
+      if (kept.length > 0) {
+        if (eraserTrailRafIdRef.current === null) {
+          eraserTrailRafIdRef.current = requestAnimationFrame(() => {
+            eraserTrailRafIdRef.current = null;
+            performRedrawRef.current({ cameraOnly: true });
+          });
+        }
+      } else if (eraserTrailRafIdRef.current !== null) {
+        cancelAnimationFrame(eraserTrailRafIdRef.current);
+        eraserTrailRafIdRef.current = null;
+      }
     }
     }
 
@@ -500,6 +579,10 @@ export function useCanvasRenderer({
       if (redrawRafIdRef.current !== null) {
         cancelAnimationFrame(redrawRafIdRef.current);
         redrawRafIdRef.current = null;
+      }
+      if (eraserTrailRafIdRef.current !== null) {
+        cancelAnimationFrame(eraserTrailRafIdRef.current);
+        eraserTrailRafIdRef.current = null;
       }
       if (highlighterCanvasRef.current) {
         highlighterCanvasRef.current.width = 0;
