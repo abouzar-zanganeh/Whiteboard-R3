@@ -1,4 +1,5 @@
 import type { Stroke } from '../types';
+import { isLightBackgroundColor } from './textColor';
 
 export const DEFAULT_HIGHLIGHTER_COLOR = '#F59E0B';
 export const DEFAULT_HIGHLIGHTER_SIZE = 24;
@@ -36,7 +37,11 @@ export function getHighlighterCursorHeightPx(size: number, scale: number): numbe
  * minus-vertical SVG silhouette so movement runs on the OS hardware cursor plane
  * with zero CPU overhead and zero DOM/compositor lag.
  */
-export function buildHighlighterCursorCss(size: number, scale: number): string {
+export function buildHighlighterCursorCss(
+  size: number,
+  scale: number,
+  color: string = DEFAULT_HIGHLIGHTER_COLOR
+): string {
   const svgHeight = getHighlighterCursorHeightPx(size, scale);
   const centerX = CURSOR_SVG_WIDTH / 2;
   const y1 = CURSOR_HALO_STROKE / 2;
@@ -44,10 +49,16 @@ export function buildHighlighterCursorCss(size: number, scale: number): string {
   const hotspotX = centerX;
   const hotspotY = Math.round(svgHeight / 2);
 
+  const sanitizedColor = (color || DEFAULT_HIGHLIGHTER_COLOR)
+    .trim()
+    .replace(/['"<>]/g, '');
+  const safeColor = sanitizedColor || DEFAULT_HIGHLIGHTER_COLOR;
+  const haloColor = isLightBackgroundColor(safeColor) ? '#1A1A1A' : '#FFFFFF';
+
   const svg =
     `<svg xmlns='http://www.w3.org/2000/svg' width='${CURSOR_SVG_WIDTH}' height='${svgHeight}' viewBox='0 0 ${CURSOR_SVG_WIDTH} ${svgHeight}' fill='none'>` +
-    `<path d='M${centerX} ${y1}v${y2 - y1}' stroke='white' stroke-width='${CURSOR_HALO_STROKE}' stroke-linecap='round' stroke-linejoin='round'/>` +
-    `<path d='M${centerX} ${y1}v${y2 - y1}' stroke='black' stroke-width='${CURSOR_INNER_STROKE}' stroke-linecap='round' stroke-linejoin='round'/>` +
+    `<path d='M${centerX} ${y1}v${y2 - y1}' stroke='${haloColor}' stroke-width='${CURSOR_HALO_STROKE}' stroke-linecap='round' stroke-linejoin='round'/>` +
+    `<path d='M${centerX} ${y1}v${y2 - y1}' stroke='${safeColor}' stroke-width='${CURSOR_INNER_STROKE}' stroke-linecap='round' stroke-linejoin='round'/>` +
     `</svg>`;
 
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") ${hotspotX} ${hotspotY}, text`;

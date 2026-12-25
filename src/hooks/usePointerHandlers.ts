@@ -29,6 +29,7 @@ import {
   snapHighlighterPoint,
   getHighlighterInsertIndex,
 } from '../utils/highlighter';
+import { resolvePenStrokeColor } from '../utils/penCursor';
 
 export interface UsePointerHandlersProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -782,14 +783,7 @@ export function usePointerHandlers({
     lastYRef.current = wp.y;
 
     if (activeTool === 'pen') {
-      const redColor = swatches.find(c => c.toUpperCase() === '#E8602C') || '#E8602C';
-      const greenColor = swatches.find(c => c.toUpperCase() === '#22C55E') || '#22C55E';
-      let penColor = activeColorRef.current;
-      if (e.shiftKey) {
-        penColor = redColor;
-      } else if (e.ctrlKey || e.metaKey) {
-        penColor = greenColor;
-      }
+      const penColor = resolvePenStrokeColor(activeColorRef.current, swatches, e);
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
         e.preventDefault();
       }

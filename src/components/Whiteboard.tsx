@@ -82,6 +82,11 @@ import {
   saveStoredHighlighterSize,
 } from '../utils/highlighter';
 import {
+  buildPenCursorCss,
+  resolvePenStrokeColor,
+  type PenColorModifiers,
+} from '../utils/penCursor';
+import {
   useKeyboardShortcuts,
   DEFAULT_SHORTCUTS,
 } from '../hooks/useKeyboardShortcuts';
@@ -506,7 +511,13 @@ export default function Whiteboard({
     saveStoredHighlighterSize(clamped);
   }, []);
 
-  const lastHighlighterCursorHeightRef = useRef<number>(-1);
+  const lastHighlighterCursorKeyRef = useRef<string>('');
+  const lastPenCursorColorRef = useRef<string>('');
+  const penModifiersRef = useRef<PenColorModifiers>({
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+  });
   const [fontSize, setFontSize] = useState<number>(() => (isPdf ? 12 : 24));
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [markdownModalOpen, setMarkdownModalOpen] = useState(false);
@@ -1549,20 +1560,72 @@ export default function Whiteboard({
     isAnyModalOpenRef,
   });
 
-  const syncNativeHighlighterCursor = useCallback((size: number, scale: number) => {
+  const syncNativeHighlighterCursor = useCallback((size: number, scale: number, color: string) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const hPx = getHighlighterCursorHeightPx(size, scale);
-    if (lastHighlighterCursorHeightRef.current === hPx) return;
-    lastHighlighterCursorHeightRef.current = hPx;
-    canvas.style.setProperty('--highlighter-cursor', buildHighlighterCursorCss(size, scale));
+    const normalizedColor = (color || DEFAULT_HIGHLIGHTER_COLOR).trim();
+    const cacheKey = `${hPx}:${normalizedColor}`;
+    if (lastHighlighterCursorKeyRef.current === cacheKey) return;
+    lastHighlighterCursorKeyRef.current = cacheKey;
+    canvas.style.setProperty(
+      '--highlighter-cursor',
+      buildHighlighterCursorCss(size, scale, normalizedColor)
+    );
   }, []);
 
   useEffect(() => {
     if (activeTool === 'highlighter') {
-      syncNativeHighlighterCursor(highlighterSize, scaleRef.current);
+      syncNativeHighlighterCursor(highlighterSize, scaleRef.current, highlighterColor);
     }
-  }, [activeTool, highlighterSize, scaleState, syncNativeHighlighterCursor]);
+  }, [activeTool, highlighterSize, highlighterColor, scaleState, syncNativeHighlighterCursor]);
+
+  const syncNativePenCursor = useCallback((strokeColor: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const normalized = strokeColor.trim();
+    if (lastPenCursorColorRef.current === normalized) return;
+    lastPenCursorColorRef.current = normalized;
+    canvas.style.setProperty('--pen-cursor', buildPenCursorCss(normalized));
+  }, []);
+
+  useEffect(() => {
+    if (activeTool !== 'pen') {
+      penModifiersRef.current = { shiftKey: false, ctrlKey: false, metaKey: false };
+      return;
+    }
+
+    const applyPenCursor = (modifiers: PenColorModifiers) => {
+      penModifiersRef.current = modifiers;
+      syncNativePenCursor(resolvePenStrokeColor(activeColor, swatches, modifiers));
+    };
+
+    applyPenCursor(penModifiersRef.current);
+
+    const handleModifierEvent = (e: KeyboardEvent | PointerEvent) => {
+      applyPenCursor({
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+      });
+    };
+
+    const handleWindowBlur = () => {
+      applyPenCursor({ shiftKey: false, ctrlKey: false, metaKey: false });
+    };
+
+    window.addEventListener('keydown', handleModifierEvent);
+    window.addEventListener('keyup', handleModifierEvent);
+    window.addEventListener('pointermove', handleModifierEvent, { passive: true });
+    window.addEventListener('blur', handleWindowBlur);
+
+    return () => {
+      window.removeEventListener('keydown', handleModifierEvent);
+      window.removeEventListener('keyup', handleModifierEvent);
+      window.removeEventListener('pointermove', handleModifierEvent);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [activeTool, activeColor, swatches, syncNativePenCursor]);
 
   const strokePreviewColor = useMemo(() => {
     if (selectedIndices.length === 1) {
@@ -1587,7 +1650,7 @@ export default function Whiteboard({
       if (e.ctrlKey || e.metaKey) {
         startZoom(sp.x, sp.y, e.deltaY);
         if (activeTool === 'highlighter') {
-          syncNativeHighlighterCursor(highlighterSize, scaleRef.current);
+          syncNativeHighlighterCursor(highlighterSize, scaleRef.current, highlighterColorRef.current);
         }
         repositionTextarea();
       } else if (handleShiftWheel(e)) {
