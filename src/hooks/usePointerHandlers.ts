@@ -826,9 +826,14 @@ export function usePointerHandlers({
         points: [[wp.x, wp.y]],
       };
     } else if (activeTool === 'highlighter') {
+      const hlBaseColor = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
+      const hlColor = resolvePenStrokeColor(hlBaseColor, swatches, e);
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) {
+        e.preventDefault();
+      }
       activeDrawingRef.current = {
         type: 'highlighter',
-        color: highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR,
+        color: hlColor,
         size: highlighterSize,
         points: [[wp.x, wp.y]],
       };
@@ -1169,8 +1174,12 @@ export function usePointerHandlers({
         activeDrawingRef.current.points.push([wp.x, wp.y]);
         redraw();
       } else if (activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter') {
-        activeDrawingRef.current.color = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
-        if (!e.shiftKey) {
+        const hlBaseColor = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
+        const prevColor = activeDrawingRef.current.color;
+        const nextColor = resolvePenStrokeColor(hlBaseColor, swatches, e);
+        activeDrawingRef.current.color = nextColor;
+        const colorChanged = nextColor !== prevColor;
+        if (!e.altKey) {
           const startPt: [number, number] = [startXRef.current, startYRef.current];
           const snapped = snapHighlighterPoint(startPt, [wp.x, wp.y]);
           activeDrawingRef.current.points = [startPt, snapped];
@@ -1181,6 +1190,8 @@ export function usePointerHandlers({
           const minWorldDist = 2 / Math.max(scaleRef.current || 1, 0.25);
           if (!prev || Math.hypot(wp.x - prev[0], wp.y - prev[1]) >= minWorldDist) {
             pts.push([wp.x, wp.y]);
+            redraw();
+          } else if (colorChanged) {
             redraw();
           }
         }

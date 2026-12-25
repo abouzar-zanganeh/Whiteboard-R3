@@ -73,7 +73,7 @@ export function getHighlighterRenderStyle(isDark: boolean): HighlighterRenderSty
 
 /**
  * Snaps a highlighter end point to a perfectly horizontal or vertical line
- * relative to the drag start point (used when holding Shift during drag).
+ * relative to the drag start point (bypassed when holding Alt for freeform).
  */
 export function snapHighlighterPoint(
   start: [number, number],

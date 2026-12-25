@@ -94,7 +94,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({
             ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
             : 'text-gray-600 dark:text-[#9A9A9A] hover:bg-gray-100/80 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-[#E8E8E6]'
         }`}
-        title={`Highlighter ${shortcuts.highlighter ? '(' + shortcuts.highlighter.toUpperCase() + ')' : ''} — Drag for straight line, Shift + Drag for freeform, Shift + Scroll to resize height`}
+        title={`Highlighter ${shortcuts.highlighter ? '(' + shortcuts.highlighter.toUpperCase() + ')' : ''} — Drag for straight line, Alt + Drag for freeform, Shift for red, Ctrl for green, Shift + Scroll to resize height`}
       >
         <Highlighter className="w-4 h-4" />
         <span

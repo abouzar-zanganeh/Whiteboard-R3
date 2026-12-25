@@ -2,6 +2,30 @@ import type { ChangelogRelease } from '../version';
 
 export const CURRENT_CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "4.12.2",
+    "build": 370,
+    "date": "2026-12-25",
+    "title": "Highlighter Modifier Color Overrides & Alt Freeform Shortcut",
+    "type": "patch",
+    "highlights": [
+      "Matched pen tool red/green color modifiers on the highlighter and remapped freeform highlighting to Alt."
+    ],
+    "changes": [
+      {
+        "type": "feature",
+        "description": "Added temporary red (Shift) and green (Ctrl/Cmd) color overrides for the highlighter tool via the shared resolvePenStrokeColor helper, updating both active strokes and the native cursor preview live."
+      },
+      {
+        "type": "improvement",
+        "description": "Remapped freeform highlighter drawing from Shift to Alt, preserving snap-back behavior on release and preventing browser menu focus on Alt press."
+      },
+      {
+        "type": "improvement",
+        "description": "Updated the Highlighter toolbar tooltip and snapHighlighterPoint documentation to reflect the new modifier bindings."
+      }
+    ]
+  },
+  {
     "version": "4.12.1",
     "build": 368,
     "date": "2026-12-25",

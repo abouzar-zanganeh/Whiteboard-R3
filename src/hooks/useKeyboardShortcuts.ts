@@ -7,6 +7,8 @@ import {
   getMindMapNavigation,
 } from '../utils/mindmap';
 import { LayerOrderAction } from '../utils/layerOrder';
+import { resolvePenStrokeColor } from '../utils/penCursor';
+import { DEFAULT_HIGHLIGHTER_COLOR } from '../utils/highlighter';
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
   pen: 'a',
@@ -226,6 +228,7 @@ export interface UseKeyboardShortcutsOptions {
   swatches: string[];
   setActiveColor: (col: string) => void;
   activeColorRef: React.RefObject<string>;
+  highlighterColorRef?: React.RefObject<string>;
   applyColorToSelected: (col: string) => void;
   doCopy: () => void;
   doCut: () => void;
@@ -306,6 +309,7 @@ export function useKeyboardShortcuts({
   swatches,
   setActiveColor,
   activeColorRef,
+  highlighterColorRef,
   applyColorToSelected,
   doCopy,
   doCut,
@@ -459,16 +463,21 @@ export function useKeyboardShortcuts({
         }
       }
 
-      // Dynamic temporary color update for pen tool on Shift/Control hold
+      // Prevent browser menu bar focus when holding Alt for freeform highlighter drawing
+      if (activeTool === 'highlighter' && (e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight')) {
+        e.preventDefault();
+      }
+
+      // Dynamic temporary color update for pen and highlighter tools on Shift/Control hold
       if (isDrawingRef.current && activeTool === 'pen' && activeDrawingRef.current?.type === 'pen') {
-        const redColor = swatches.find(c => c.toUpperCase() === '#E8602C') || '#E8602C';
-        const greenColor = swatches.find(c => c.toUpperCase() === '#22C55E') || '#22C55E';
-        let targetCol = activeColorRef.current;
-        if (e.shiftKey) {
-          targetCol = redColor;
-        } else if (e.ctrlKey || e.metaKey) {
-          targetCol = greenColor;
+        const targetCol = resolvePenStrokeColor(activeColorRef.current, swatches, e);
+        if (activeDrawingRef.current.color !== targetCol) {
+          activeDrawingRef.current.color = targetCol;
+          redraw();
         }
+      } else if (isDrawingRef.current && activeTool === 'highlighter' && activeDrawingRef.current?.type === 'highlighter') {
+        const hlBaseColor = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
+        const targetCol = resolvePenStrokeColor(hlBaseColor, swatches, e);
         if (activeDrawingRef.current.color !== targetCol) {
           activeDrawingRef.current.color = targetCol;
           redraw();
@@ -963,6 +972,7 @@ export function useKeyboardShortcuts({
       if (
         isDrawingRef.current &&
         (activeTool === 'pen' ||
+          activeTool === 'highlighter' ||
           activeTool === 'line' ||
           activeTool === 'arrow' ||
           activeTool === 'rect' ||
@@ -970,16 +980,17 @@ export function useKeyboardShortcuts({
           middleButtonLineRef.current) &&
         activeDrawingRef.current
       ) {
-        const redColor = swatches.find(c => c.toUpperCase() === '#E8602C') || '#E8602C';
-        const greenColor = swatches.find(c => c.toUpperCase() === '#22C55E') || '#22C55E';
-        let targetCol = activeColorRef.current;
-        if (e.shiftKey) {
-          targetCol = redColor;
-        } else if (e.ctrlKey || e.metaKey) {
-          targetCol = greenColor;
-        }
-        if (activeDrawingRef.current.color !== targetCol && activeTool === 'pen') {
-          activeDrawingRef.current.color = targetCol;
+        if (activeTool === 'pen' && activeDrawingRef.current.type === 'pen') {
+          const targetCol = resolvePenStrokeColor(activeColorRef.current, swatches, e);
+          if (activeDrawingRef.current.color !== targetCol) {
+            activeDrawingRef.current.color = targetCol;
+          }
+        } else if (activeTool === 'highlighter' && activeDrawingRef.current.type === 'highlighter') {
+          const hlBaseColor = highlighterColorRef?.current || DEFAULT_HIGHLIGHTER_COLOR;
+          const targetCol = resolvePenStrokeColor(hlBaseColor, swatches, e);
+          if (activeDrawingRef.current.color !== targetCol) {
+            activeDrawingRef.current.color = targetCol;
+          }
         }
         if (
           activeTool === 'line' ||

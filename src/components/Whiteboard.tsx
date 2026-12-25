@@ -1611,9 +1611,14 @@ export default function Whiteboard({
 
   useEffect(() => {
     if (activeTool === 'highlighter') {
-      syncNativeHighlighterCursor(highlighterSize, scaleRef.current, highlighterColor);
+      const effectiveColor = resolvePenStrokeColor(
+        highlighterColor,
+        swatches,
+        penModifiersRef.current
+      );
+      syncNativeHighlighterCursor(highlighterSize, scaleRef.current, effectiveColor);
     }
-  }, [activeTool, highlighterSize, highlighterColor, scaleState, syncNativeHighlighterCursor]);
+  }, [activeTool, highlighterSize, highlighterColor, swatches, scaleState, syncNativeHighlighterCursor]);
 
   const syncNativePenCursor = useCallback((strokeColor: string) => {
     const canvas = canvasRef.current;
@@ -1649,7 +1654,10 @@ export default function Whiteboard({
 
   useEffect(() => {
     const isModifierColorTool =
-      activeTool === 'pen' || activeTool === 'line' || activeTool === 'arrow';
+      activeTool === 'pen' ||
+      activeTool === 'highlighter' ||
+      activeTool === 'line' ||
+      activeTool === 'arrow';
     const isStaticColorShape = activeTool === 'rect' || activeTool === 'circle';
 
     if (isStaticColorShape) {
@@ -1665,9 +1673,12 @@ export default function Whiteboard({
 
     const applyModifierToolCursor = (modifiers: PenColorModifiers) => {
       penModifiersRef.current = modifiers;
-      const effectiveColor = resolvePenStrokeColor(activeColor, swatches, modifiers);
+      const baseColor = activeTool === 'highlighter' ? highlighterColor : activeColor;
+      const effectiveColor = resolvePenStrokeColor(baseColor, swatches, modifiers);
       if (activeTool === 'pen') {
         syncNativePenCursor(effectiveColor);
+      } else if (activeTool === 'highlighter') {
+        syncNativeHighlighterCursor(highlighterSize, scaleRef.current, effectiveColor);
       } else {
         syncNativeShapeCursor(effectiveColor);
       }
@@ -1698,7 +1709,16 @@ export default function Whiteboard({
       window.removeEventListener('pointermove', handleModifierEvent);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [activeTool, activeColor, swatches, syncNativePenCursor, syncNativeShapeCursor]);
+  }, [
+    activeTool,
+    activeColor,
+    highlighterColor,
+    highlighterSize,
+    swatches,
+    syncNativePenCursor,
+    syncNativeHighlighterCursor,
+    syncNativeShapeCursor,
+  ]);
 
   useEffect(() => {
     if (activeTool !== 'text') return;
@@ -1732,7 +1752,12 @@ export default function Whiteboard({
       if (e.ctrlKey || e.metaKey) {
         startZoom(sp.x, sp.y, e.deltaY);
         if (activeTool === 'highlighter') {
-          syncNativeHighlighterCursor(highlighterSize, scaleRef.current, highlighterColorRef.current);
+          const effectiveHlColor = resolvePenStrokeColor(
+            highlighterColorRef.current || DEFAULT_HIGHLIGHTER_COLOR,
+            swatches,
+            penModifiersRef.current
+          );
+          syncNativeHighlighterCursor(highlighterSize, scaleRef.current, effectiveHlColor);
         }
         repositionTextarea();
       } else if (handleShiftWheel(e)) {
@@ -1763,7 +1788,7 @@ export default function Whiteboard({
         textInput.removeEventListener('wheel', handleNativeWheel);
       }
     };
-  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll, handleShiftWheel, activeTool, highlighterSize, syncNativeHighlighterCursor]);
+  }, [viewport, repositionTextarea, getScreenPos, startZoom, startScroll, handleShiftWheel, activeTool, highlighterSize, swatches, syncNativeHighlighterCursor]);
 
   // ── Middle click color switcher when text area is active and cursor is inside ──
   useMiddleClickColorPicker({
@@ -2482,6 +2507,7 @@ export default function Whiteboard({
     swatches,
     setActiveColor,
     activeColorRef,
+    highlighterColorRef,
     applyColorToSelected,
     doCopy,
     doCut,
