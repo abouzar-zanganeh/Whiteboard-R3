@@ -13,9 +13,9 @@ export interface ChangelogRelease {
   changes: ChangeItem[];
 }
 
-export const CURRENT_VERSION = '4.12.0';
-export const CURRENT_BUILD = 366;
-export const CURRENT_BUILD_NUMBER = 366;
+export const CURRENT_VERSION = '4.12.1';
+export const CURRENT_BUILD = 368;
+export const CURRENT_BUILD_NUMBER = 368;
 
 export function isNewVersionAvailable(lastSeenVersion: string | null): boolean {
   if (!lastSeenVersion) return true;

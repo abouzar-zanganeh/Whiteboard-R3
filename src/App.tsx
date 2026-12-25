@@ -87,6 +87,7 @@ export default function App() {
     triggerInstall,
     updateAvailable,
     isCheckingUpdate,
+    isInstallingUpdate,
     updateDismissed,
     lastCheckedTime,
     checkForUpdate,
@@ -1117,6 +1118,8 @@ export default function App() {
             setChangelogModalOpen={setChangelogModalOpen}
             updateAvailable={updateAvailable}
             isCheckingUpdate={isCheckingUpdate}
+            isInstallingUpdate={isInstallingUpdate}
+            lastCheckedTime={lastCheckedTime}
             onCheckForUpdate={checkForUpdate}
             onApplyUpdate={applyUpdate}
             onOpenFile={() => {
@@ -1192,7 +1195,7 @@ export default function App() {
               shortcutPanelOpen={shortcutPanelOpen}
               onOpenShortcutPanel={() => setShortcutPanelOpen(true)}
               onCloseShortcutPanel={() => setShortcutPanelOpen(false)}
-              isExternalModalOpen={settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen}
+              isExternalModalOpen={settingsModalOpen || shortcutPanelOpen || changelogModalOpen || openVideoModalOpen || showInstallModal}
               themeMode={themeMode}
               mediaManager={mediaManager}
             />

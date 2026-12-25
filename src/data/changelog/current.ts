@@ -2,6 +2,34 @@ import type { ChangelogRelease } from '../version';
 
 export const CURRENT_CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "4.12.1",
+    "build": 368,
+    "date": "2026-12-25",
+    "title": "Reliable Update Checks & Offline Caching",
+    "type": "patch",
+    "highlights": [
+      "Fixed the Check for Updates flow with automatic build-time Service Worker versioning, network-first navigation caching, and a single root-level PWA lifecycle owner."
+    ],
+    "changes": [
+      {
+        "type": "fix",
+        "description": "Fixed checkForUpdate() race condition by waiting for installing Service Workers to finish installing, returning a clear error when no registration is active, updating lastCheckedTime on reconnect, and adding proper listener cleanup in usePWA."
+      },
+      {
+        "type": "improvement",
+        "description": "Upgraded public/sw.js to network-first HTML navigations with offline fallback, cache-first immutable /assets/* bundles, and /api/ and dev-path bypasses, stamped automatically during vite build with version, build number, and generated assets."
+      },
+      {
+        "type": "improvement",
+        "description": "Added Cache-Control: no-cache headers for /sw.js and index.html in server.ts and removed missing icon references from public/site.webmanifest."
+      },
+      {
+        "type": "improvement",
+        "description": "Removed duplicate usePWA() usage from Whiteboard.tsx so App.tsx is the single source of truth, and added an installing state and last-checked tooltip to the Check for Updates menu item."
+      }
+    ]
+  },
+  {
     "version": "4.12.0",
     "build": 366,
     "date": "2026-12-25",

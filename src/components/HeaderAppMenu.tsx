@@ -60,6 +60,8 @@ export interface HeaderAppMenuProps {
   setChangelogModalOpen: (open: boolean) => void;
   updateAvailable?: boolean;
   isCheckingUpdate?: boolean;
+  isInstallingUpdate?: boolean;
+  lastCheckedTime?: number | null;
   onCheckForUpdate?: () => Promise<{ hasUpdate: boolean; error?: string }> | void;
   onApplyUpdate?: () => void;
   onOpenFile?: () => void;
@@ -97,6 +99,8 @@ export const HeaderAppMenu: React.FC<HeaderAppMenuProps> = ({
   setChangelogModalOpen,
   updateAvailable = false,
   isCheckingUpdate = false,
+  isInstallingUpdate = false,
+  lastCheckedTime = null,
   onCheckForUpdate,
   onApplyUpdate,
   onOpenFile,
@@ -415,17 +419,32 @@ export const HeaderAppMenu: React.FC<HeaderAppMenuProps> = ({
                           }
                         }
                       }}
-                      disabled={isCheckingUpdate}
+                      disabled={isCheckingUpdate || isInstallingUpdate}
+                      title={
+                        updateAvailable
+                          ? 'Reload to apply the downloaded update'
+                          : isInstallingUpdate
+                            ? 'Downloading and preparing the latest version'
+                            : lastCheckedTime
+                              ? `Last checked: ${new Date(lastCheckedTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                              : 'Check for a newer app version'
+                      }
                       className="flex items-center justify-between w-full px-2.5 py-2 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors text-left cursor-pointer disabled:opacity-50"
                     >
                       <div className="flex items-center gap-2.5">
                         {updateAvailable ? (
                           <ArrowUpCircle className="w-4 h-4 text-orange-500 animate-bounce" />
                         ) : (
-                          <RefreshCw className={`w-4 h-4 text-emerald-500 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                          <RefreshCw className={`w-4 h-4 text-emerald-500 ${isCheckingUpdate || isInstallingUpdate ? 'animate-spin' : ''}`} />
                         )}
                         <span className="font-medium">
-                          {updateAvailable ? 'Update to New Version' : isCheckingUpdate ? 'Checking for updates...' : 'Check for Updates'}
+                          {updateAvailable
+                            ? 'Update to New Version'
+                            : isInstallingUpdate
+                              ? 'Installing update...'
+                              : isCheckingUpdate
+                                ? 'Checking for updates...'
+                                : 'Check for Updates'}
                         </span>
                       </div>
                       {updateAvailable ? (
@@ -434,7 +453,7 @@ export const HeaderAppMenu: React.FC<HeaderAppMenuProps> = ({
                         </span>
                       ) : (
                         <span className="text-[10px] text-gray-400 font-mono">
-                          {isCheckingUpdate ? '...' : 'Auto'}
+                          {isCheckingUpdate || isInstallingUpdate ? '...' : 'Auto'}
                         </span>
                       )}
                     </button>

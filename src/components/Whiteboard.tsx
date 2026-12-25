@@ -14,7 +14,6 @@ import { StrokeSizePreviewDot } from './StrokeSizePreviewDot';
 import WhiteboardModals from './WhiteboardModals';
 import { AiApiKeyPromptModal } from './AiApiKeyPromptModal';
 import { isNewVersionAvailable } from '../data/version';
-import { usePWA } from '../usePWA';
 import { useSettings } from '../hooks/useSettings';
 import { usePointerHandlers } from '../hooks/usePointerHandlers';
 import { useMarqueeSelection } from '../hooks/useMarqueeSelection';
@@ -158,22 +157,6 @@ export default function Whiteboard({
   mediaManager,
 }: WhiteboardProps) {
   const [recentTabsSubmenuOpen, setRecentTabsSubmenuOpen] = useState(false);
-  const {
-    isInstallable,
-    isInstalled,
-    isIOS,
-    isOffline,
-    showInstallModal,
-    setShowInstallModal,
-    triggerInstall,
-    updateAvailable,
-    isCheckingUpdate,
-    updateDismissed,
-    lastCheckedTime,
-    checkForUpdate,
-    applyUpdate,
-    dismissUpdate,
-  } = usePWA();
   // References for rendering and high-frequency coordinate tracking
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfLayerRef = useRef<HTMLDivElement | null>(null);
@@ -1589,7 +1572,6 @@ export default function Whiteboard({
     pdfBookmarksModalOpen ||
     settingsModalOpen ||
     exportModalOpen ||
-    showInstallModal ||
     changelogModalOpen ||
     markdownModalOpen ||
     clearConfirmOpen;
