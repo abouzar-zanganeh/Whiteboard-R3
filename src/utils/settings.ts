@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
   preventOverlap: false,
   enableAutoPan: true,
-  autoLockAnnotations: true,
+  autoLockAnnotations: false,
   autoCinemaMode: true,
   ignoreFirstPenDotAfterIdle: true,
   penDotIdleTimeoutSeconds: DEFAULT_PEN_DOT_IDLE_TIMEOUT,
@@ -117,6 +117,7 @@ export function getStoredSettings(): AppSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       toolbarStyle: parsed.toolbarStyle === 'floating' ? 'floating' : 'docked',
+      autoLockAnnotations: parsed.autoLockAnnotations === true,
       ignoreFirstPenDotAfterIdle: parsed.ignoreFirstPenDotAfterIdle !== false,
       penDotIdleTimeoutSeconds: normalizePenDotIdleTimeout(parsed.penDotIdleTimeoutSeconds),
       exportDefaults: {

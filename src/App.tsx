@@ -28,7 +28,7 @@ import UpdateNotificationToast from './components/UpdateNotificationToast';
 import { usePWA } from './usePWA';
 import { useTheme } from './hooks/useTheme';
 import { loadSavedShortcuts } from './hooks/useKeyboardShortcuts';
-import { isNewVersionAvailable, isNewBuildAvailable, CURRENT_VERSION, CURRENT_BUILD } from './data/changelog';
+import { isNewVersionAvailable, isNewBuildAvailable, CURRENT_VERSION, CURRENT_BUILD } from './data/version';
 
 export interface Tab {
   id: string;

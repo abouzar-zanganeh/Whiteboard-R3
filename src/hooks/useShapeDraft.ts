@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { Stroke, ToolType, UndoRedoCommand } from '../types';
 import { autoGroupStroke } from '../utils/geometry';
 import { getStoredSettings } from '../utils/settings';
+import { resolvePenStrokeColor } from '../utils/penCursor';
 
 export interface UseShapeDraftProps {
   activeTool: ToolType;
@@ -45,17 +46,10 @@ export function useShapeDraft({
   const activeDrawingRef = useRef<Stroke | null>(null);
 
   const getShapeColor = (e?: PointerEvent | React.PointerEvent | KeyboardEvent) => {
-    const redColor = swatches.find(c => c.toUpperCase() === '#E8602C') || '#E8602C';
-    const greenColor = swatches.find(c => c.toUpperCase() === '#22C55E') || '#22C55E';
-    let color = activeColorRef.current;
     if ((activeTool === 'line' || activeTool === 'arrow' || middleButtonLineRef.current) && e) {
-      if (e.shiftKey) {
-        color = redColor;
-      } else if (e.ctrlKey || e.metaKey) {
-        color = greenColor;
-      }
+      return resolvePenStrokeColor(activeColorRef.current, swatches, e);
     }
-    return color;
+    return activeColorRef.current;
   };
 
   const getConstrainedEndpoint = (sx: number, sy: number, x: number, y: number, isAlt?: boolean) => {
@@ -188,7 +182,7 @@ export function useShapeDraft({
 
       const settings = getStoredSettings();
       let isGrouped = false;
-      if (settings.autoLockAnnotations !== false) {
+      if (settings.autoLockAnnotations === true) {
         const ctx = canvasRef?.current ? canvasRef.current.getContext('2d') : null;
         isGrouped = autoGroupStroke(strokesRef.current, newIdx, ctx);
       }

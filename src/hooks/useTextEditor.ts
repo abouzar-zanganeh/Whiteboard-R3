@@ -11,7 +11,8 @@ import {
 } from '../utils/mindmap';
 import { resolveCollisionPushes } from '../utils/collisions';
 import { hitTest, getLocalBounds, getBoundsCenter, rotatePoint } from '../utils/geometry';
-import { DEFAULT_TEXT_BG_COLOR, getContrastTextColor, isDefaultContrastColor } from '../utils/textColor';
+import { DEFAULT_TEXT_BG_COLOR } from '../utils/textColor';
+import { resolveEffectiveTextColor } from '../utils/toolCursors';
 
 export interface UseTextEditorProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -477,10 +478,7 @@ export const useTextEditor = ({
     }
 
     const baseTextColor = activeColorRef.current || activeColor || swatches[0] || '#1A1A1A';
-    const defaultTextColor =
-      fillBgColor && isDefaultContrastColor(baseTextColor)
-        ? getContrastTextColor(fillBgColor)
-        : baseTextColor;
+    const defaultTextColor = resolveEffectiveTextColor(baseTextColor, fillBgColor);
     textCurrentColorRef.current = defaultTextColor;
     setActiveColor(defaultTextColor);
 

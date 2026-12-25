@@ -1561,7 +1561,7 @@ export function usePointerHandlers({
         const newIdx = strokesRef.current.length - 1;
 
         let isGrouped = false;
-        if (storedSettings.autoLockAnnotations !== false) {
+        if (storedSettings.autoLockAnnotations === true) {
           const ctx = canvas.getContext('2d');
           isGrouped = autoGroupStroke(strokesRef.current, newIdx, ctx);
         }

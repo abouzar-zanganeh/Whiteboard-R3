@@ -13,7 +13,7 @@ import { CanvasColorSampler } from './CanvasColorSampler';
 import { StrokeSizePreviewDot } from './StrokeSizePreviewDot';
 import WhiteboardModals from './WhiteboardModals';
 import { AiApiKeyPromptModal } from './AiApiKeyPromptModal';
-import { isNewVersionAvailable } from '../data/changelog';
+import { isNewVersionAvailable } from '../data/version';
 import { usePWA } from '../usePWA';
 import { useSettings } from '../hooks/useSettings';
 import { usePointerHandlers } from '../hooks/usePointerHandlers';
@@ -87,6 +87,11 @@ import {
   resolvePenStrokeColor,
   type PenColorModifiers,
 } from '../utils/penCursor';
+import {
+  buildShapeCursorCss,
+  buildTextCursorCss,
+  resolveEffectiveTextColor,
+} from '../utils/toolCursors';
 import {
   useKeyboardShortcuts,
   DEFAULT_SHORTCUTS,
@@ -514,6 +519,8 @@ export default function Whiteboard({
 
   const lastHighlighterCursorKeyRef = useRef<string>('');
   const lastPenCursorColorRef = useRef<string>('');
+  const lastShapeCursorColorRef = useRef<string>('');
+  const lastTextCursorKeyRef = useRef<string>('');
   const penModifiersRef = useRef<PenColorModifiers>({
     shiftKey: false,
     ctrlKey: false,
@@ -1560,6 +1567,14 @@ export default function Whiteboard({
     if (activeTool === 'eraser') return 'tool-eraser';
     if (activeTool === 'pen') return 'tool-pen';
     if (activeTool === 'highlighter') return 'tool-highlighter';
+    if (
+      activeTool === 'line' ||
+      activeTool === 'arrow' ||
+      activeTool === 'rect' ||
+      activeTool === 'circle'
+    ) {
+      return 'tool-shape';
+    }
     if (activeTool === 'zoom') return 'tool-zoom';
     if (activeTool === 'pan') {
       return isPanningState ? 'tool-pan-grab' : 'tool-pan';
@@ -1627,21 +1642,59 @@ export default function Whiteboard({
     canvas.style.setProperty('--pen-cursor', buildPenCursorCss(normalized));
   }, []);
 
+  const syncNativeShapeCursor = useCallback((strokeColor: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const normalized = strokeColor.trim();
+    if (lastShapeCursorColorRef.current === normalized) return;
+    lastShapeCursorColorRef.current = normalized;
+    canvas.style.setProperty('--shape-cursor', buildShapeCursorCss(normalized));
+  }, []);
+
+  const syncNativeTextCursor = useCallback((textColor: string, fillBgColor?: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const normalizedText = textColor.trim();
+    const normalizedFill = fillBgColor ? fillBgColor.trim() : '';
+    const cacheKey = `${normalizedText}:${normalizedFill}`;
+    if (lastTextCursorKeyRef.current === cacheKey) return;
+    lastTextCursorKeyRef.current = cacheKey;
+    canvas.style.setProperty(
+      '--text-cursor',
+      buildTextCursorCss(normalizedText, normalizedFill || undefined)
+    );
+  }, []);
+
   useEffect(() => {
-    if (activeTool !== 'pen') {
+    const isModifierColorTool =
+      activeTool === 'pen' || activeTool === 'line' || activeTool === 'arrow';
+    const isStaticColorShape = activeTool === 'rect' || activeTool === 'circle';
+
+    if (isStaticColorShape) {
+      penModifiersRef.current = { shiftKey: false, ctrlKey: false, metaKey: false };
+      syncNativeShapeCursor(activeColor);
+      return;
+    }
+
+    if (!isModifierColorTool) {
       penModifiersRef.current = { shiftKey: false, ctrlKey: false, metaKey: false };
       return;
     }
 
-    const applyPenCursor = (modifiers: PenColorModifiers) => {
+    const applyModifierToolCursor = (modifiers: PenColorModifiers) => {
       penModifiersRef.current = modifiers;
-      syncNativePenCursor(resolvePenStrokeColor(activeColor, swatches, modifiers));
+      const effectiveColor = resolvePenStrokeColor(activeColor, swatches, modifiers);
+      if (activeTool === 'pen') {
+        syncNativePenCursor(effectiveColor);
+      } else {
+        syncNativeShapeCursor(effectiveColor);
+      }
     };
 
-    applyPenCursor(penModifiersRef.current);
+    applyModifierToolCursor(penModifiersRef.current);
 
     const handleModifierEvent = (e: KeyboardEvent | PointerEvent) => {
-      applyPenCursor({
+      applyModifierToolCursor({
         shiftKey: e.shiftKey,
         ctrlKey: e.ctrlKey,
         metaKey: e.metaKey,
@@ -1649,7 +1702,7 @@ export default function Whiteboard({
     };
 
     const handleWindowBlur = () => {
-      applyPenCursor({ shiftKey: false, ctrlKey: false, metaKey: false });
+      applyModifierToolCursor({ shiftKey: false, ctrlKey: false, metaKey: false });
     };
 
     window.addEventListener('keydown', handleModifierEvent);
@@ -1663,7 +1716,16 @@ export default function Whiteboard({
       window.removeEventListener('pointermove', handleModifierEvent);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [activeTool, activeColor, swatches, syncNativePenCursor]);
+  }, [activeTool, activeColor, swatches, syncNativePenCursor, syncNativeShapeCursor]);
+
+  useEffect(() => {
+    if (activeTool !== 'text') return;
+    const fillBgColor = isFilledTextArmed
+      ? (textBgColor || DEFAULT_TEXT_BG_COLOR)
+      : undefined;
+    const effectiveTextColor = resolveEffectiveTextColor(activeColor, fillBgColor);
+    syncNativeTextCursor(effectiveTextColor, fillBgColor);
+  }, [activeTool, activeColor, isFilledTextArmed, textBgColor, syncNativeTextCursor]);
 
   const strokePreviewColor = useMemo(() => {
     if (selectedIndices.length === 1) {

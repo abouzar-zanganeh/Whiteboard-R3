@@ -24,7 +24,7 @@ import {
   Video,
   Timer as TimerIcon,
 } from 'lucide-react';
-import { CURRENT_VERSION } from '../data/changelog';
+import { CURRENT_VERSION } from '../data/version';
 
 export interface ClosedTabItem {
   id: string;

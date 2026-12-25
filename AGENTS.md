@@ -10,7 +10,7 @@
 ## Communication Language Rule
 
 - **Agent-User Communication**: Default to **English** for all chat responses, explanations, proposals, and summaries, unless the user explicitly asks to speak in Persian (Farsi) or another language.
-- **Application Content**: The application supports dual Persian/English interface elements and typing. Changelog release notes in `/src/data/changelog.ts` should be clear and descriptive.
+- **Application Content**: The application supports dual Persian/English interface elements and typing. Changelog release notes in `/src/data/changelog/current.ts` should be clear and descriptive.
 
 ## Technical Terminology & Professional Language
 
@@ -58,19 +58,21 @@ To give the user full control over release cycles and avoid unnecessary changelo
 
 When the user confirms (e.g., "yes", "bump version", "confirm", "تایید", "ثبت نسخه"):
 
-- Update `export const CURRENT_VERSION = 'X.Y.Z';` in `/src/data/changelog.ts`.
-- Prepend the new release object to the top of the `CHANGELOG` array in `/src/data/changelog.ts`.
+- Update `export const CURRENT_VERSION = 'X.Y.Z';` in `/src/data/version.ts`.
+- Prepend the new release object to the top of `CURRENT_CHANGELOG` in `/src/data/changelog/current.ts`.
+- **20-Release Rolling Archive**: If adding a release makes `CURRENT_CHANGELOG` exceed 20 entries, move the 20 oldest entries into a new immutable file in `/src/data/changelog/archive/` (e.g., `archive-XX-vOLDEST-to-vNEWEST.ts`), register its lazy dynamic `import()` descriptor at the top of `CHANGELOG_ARCHIVES` in `/src/data/changelog/index.ts`, and keep only the remaining newest entries in `current.ts`.
 - Update `"version": "X.Y.Z"` in `/package.json`.
 - Verify the build with `compile_applet`.
 
 ## Changelog Alignment Rules
 
-- **Dedicated Milestone Entry**: Every bumped version MUST have its own separate entry at the top of `CHANGELOG`.
+- **Dedicated Milestone Entry**: Every bumped version MUST have its own separate entry at the top of `CURRENT_CHANGELOG` in `/src/data/changelog/current.ts`.
 - **Strict Milestone Scope**: The `changes` array for a version must strictly contain ONLY the items implemented or corrected for that specific release milestone.
 - **Historical Immutability**: Never overwrite, erase, or merge prior version entries when adding a new release.
+- **Token-Efficient Archive Rule**: Do NOT read files inside `/src/data/changelog/archive/` during normal tasks. Only open an archived file when the user explicitly asks about historical releases.
 
 ## Automatic Build Number Tracking
 
-- **Automatic Increment**: Whenever you modify the codebase, you MUST automatically parse and increment the `CURRENT_BUILD` and `CURRENT_BUILD_NUMBER` integers in `/src/data/changelog.ts`.
+- **Automatic Increment**: Whenever you modify the codebase, you MUST automatically parse and increment the `CURRENT_BUILD` and `CURRENT_BUILD_NUMBER` integers in `/src/data/version.ts`.
 - **No Confirmation Required**: Unlike Semantic Versioning (which requires explicit user confirmation and changelog entries), the build number must be incremented automatically without asking for permission.
 - **End-of-Message Tag**: At the very end of your response, after making any code changes, you must always output the new build number on a new line (e.g., `**Current Build: 151**`) so the user can verify their local environment synchronization.

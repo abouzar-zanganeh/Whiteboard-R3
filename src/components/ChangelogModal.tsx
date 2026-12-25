@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, X, History, Tag, Zap, Wrench, CheckCircle2, ChevronRight, ChevronLeft, Gift } from 'lucide-react';
-import { CHANGELOG, CURRENT_VERSION, CURRENT_BUILD } from '../data/changelog';
+import { Sparkles, X, History, Tag, Zap, Wrench, CheckCircle2, ChevronRight, ChevronLeft, Gift, Loader2 } from 'lucide-react';
+import { CURRENT_VERSION, CURRENT_BUILD, type ChangelogRelease } from '../data/version';
+import { CURRENT_CHANGELOG, CHANGELOG_ARCHIVES } from '../data/changelog';
 
 interface ChangelogModalProps {
   isOpen: boolean;
@@ -14,9 +15,17 @@ export default function ChangelogModal({
   isUpgradeNotification = false,
 }: ChangelogModalProps) {
   const [selectedVersion, setSelectedVersion] = useState<string>(CURRENT_VERSION);
+  const [archivedReleases, setArchivedReleases] = useState<ChangelogRelease[]>([]);
+  const [loadedArchiveCount, setLoadedArchiveCount] = useState(0);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const releases = [...CURRENT_CHANGELOG, ...archivedReleases];
+  const nextArchive = CHANGELOG_ARCHIVES[loadedArchiveCount];
+  const hasMoreArchives = loadedArchiveCount < CHANGELOG_ARCHIVES.length;
 
   const checkScroll = () => {
     const el = scrollContainerRef.current;
@@ -42,7 +51,7 @@ export default function ChangelogModal({
       }
       window.removeEventListener('resize', checkScroll);
     };
-  }, [isOpen]);
+  }, [isOpen, releases.length]);
 
   if (!isOpen) return null;
 
@@ -60,7 +69,32 @@ export default function ChangelogModal({
     }
   };
 
-  const currentRelease = CHANGELOG.find((r) => r.version === selectedVersion) || CHANGELOG[0];
+  const currentRelease = releases.find((r) => r.version === selectedVersion) || releases[0];
+
+  const handleLoadOlder = async () => {
+    if (!nextArchive || isLoadingOlder) return;
+    setIsLoadingOlder(true);
+    setLoadError(null);
+    try {
+      const olderChunk = await nextArchive.load();
+      setArchivedReleases((prev) => [...prev, ...olderChunk]);
+      setLoadedArchiveCount((prev) => prev + 1);
+      if (olderChunk.length > 0) {
+        setSelectedVersion(olderChunk[0].version);
+      }
+      setTimeout(() => {
+        const el = scrollContainerRef.current;
+        if (el) {
+          el.scrollBy({ left: 160, behavior: 'smooth' });
+        }
+        checkScroll();
+      }, 60);
+    } catch {
+      setLoadError('Failed to load older releases. Try again.');
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
 
   const handleDismiss = () => {
     localStorage.setItem('app_last_seen_version', CURRENT_VERSION);
@@ -165,7 +199,7 @@ export default function ChangelogModal({
               onWheel={handleWheel}
               className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5 flex-1 min-w-0"
             >
-              {CHANGELOG.map((rel) => (
+              {releases.map((rel) => (
                 <button
                   key={rel.version}
                   onClick={(e) => {
@@ -182,6 +216,23 @@ export default function ChangelogModal({
                   v{rel.version}
                 </button>
               ))}
+              {hasMoreArchives && (
+                <button
+                  onClick={handleLoadOlder}
+                  disabled={isLoadingOlder}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-semibold border border-dashed border-gray-300 dark:border-white/20 text-gray-600 dark:text-gray-300 hover:border-orange-400 hover:text-orange-600 dark:hover:border-orange-400 dark:hover:text-orange-400 transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait"
+                  title={`Load ${nextArchive.count} older releases (${nextArchive.label})`}
+                >
+                  {isLoadingOlder ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Loading...</span>
+                    </>
+                  ) : (
+                    <span>Load older ({nextArchive.count})</span>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Right Scroll Chevron */}
@@ -199,6 +250,11 @@ export default function ChangelogModal({
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
+          {loadError && (
+            <p className="text-[11px] font-medium text-red-500 dark:text-red-400 mt-1.5">
+              {loadError}
+            </p>
+          )}
         </div>
 
         {/* Content Body */}

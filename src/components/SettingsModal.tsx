@@ -39,7 +39,7 @@ import {
 } from '../utils/settings';
 import { ToolType, ToolbarStyle } from '../types';
 import { MindMapTheme } from '../utils/mindmap';
-import { CURRENT_VERSION } from '../data/changelog';
+import { CURRENT_VERSION } from '../data/version';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -370,14 +370,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => updateSettings({ autoLockAnnotations: settings.autoLockAnnotations !== false ? false : true })}
+                    onClick={() => updateSettings({ autoLockAnnotations: !settings.autoLockAnnotations })}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      settings.autoLockAnnotations !== false ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-700'
+                      settings.autoLockAnnotations ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-700'
                     }`}
                   >
                     <span
                       className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                        settings.autoLockAnnotations !== false ? 'translate-x-5' : 'translate-x-0'
+                        settings.autoLockAnnotations ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
                   </button>
